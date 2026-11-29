@@ -178,19 +178,89 @@ export function newSkyHtml(theme: NewSkyTheme, width: number, scale: number): { 
     let html = "";
     // Blurred, dark branch shadows reaching in from the top corners, behind
     // the blossoms, gently swaying (2026-11-25, developer's request).
-    html +=
-      `<span class="prism-pl-branches" style="left:0;top:0;width:100%;height:${px(200)}px"><span class="prism-still" style="filter:blur(${px(3)}px)">` +
-      `<svg viewBox="0 0 680 200" preserveAspectRatio="none" style="width:100%;height:100%"><g fill="none" stroke="rgba(38,14,40,.55)" stroke-linecap="round">` +
-      `<path d="M-10 20 C80 40 150 30 230 70 S330 110 380 95" stroke-width="9"/><path d="M120 38 C140 70 170 90 160 130" stroke-width="5"/>` +
-      `<path d="M230 70 C250 40 290 25 320 30" stroke-width="4"/><path d="M300 100 C310 130 300 150 315 175" stroke-width="3"/>` +
-      `<path d="M690 10 C610 30 560 70 480 80 S400 70 360 50" stroke-width="8"/><path d="M560 62 C570 95 600 115 590 150" stroke-width="4"/>` +
-      `<path d="M480 80 C470 110 440 125 430 160" stroke-width="3.5"/><path d="M420 72 C400 40 380 20 350 15" stroke-width="3"/>` +
-      `</g></svg></span></span>`;
+    // Thicker and TAPERED (2026-11-28, developer's request): each branch is
+    // drawn three times, thick near where it starts and thinner towards its
+    // tip (dashes over the first part of the path). The group's opacity keeps
+    // the overlaps from getting darker.
+    const branch = (d: string, w: number) =>
+      `<path d="${d}" stroke-width="${f1(w * 0.5)}"/>` +
+      `<path d="${d}" pathLength="100" stroke-dasharray="62 200" stroke-width="${f1(w * 0.75)}"/>` +
+      `<path d="${d}" pathLength="100" stroke-dasharray="30 200" stroke-width="${w}"/>`;
+    const branchSvg =
+      `<span class="prism-still" style="filter:blur(${px(3)}px)">` +
+      `<svg viewBox="0 0 680 200" preserveAspectRatio="none" style="width:100%;height:100%"><g fill="none" stroke="#260e28" stroke-linecap="round" opacity=".6">` +
+      branch("M-10 20 C80 40 150 30 230 70 S330 110 380 95", 18) + branch("M120 38 C140 70 170 90 160 130", 9) +
+      branch("M230 70 C250 40 290 25 320 30", 7) + branch("M300 100 C310 130 300 150 315 175", 5) +
+      branch("M690 10 C610 30 560 70 480 80 S400 70 360 50", 16) + branch("M560 62 C570 95 600 115 590 150", 8) +
+      branch("M480 80 C470 110 440 125 430 160", 6) + branch("M420 72 C400 40 380 20 350 15", 5) +
+      `</g></svg></span>`;
     // The canopy: soft, slightly blurred PETALS (not round blobs; 2026-11-25,
-    // developer's request), each turned its own way, swaying.
-    for (let i = 0; i < n(90); i++) {
-      const size = px(rand(12, 30));
-      html += `<span class="prism-pl-sway prism-pl-canopy is-${pick(PETAL_SHAPES)}" style="left:${f1(rand(-5, 100))}%;top:${f1(rand(-5, 9))}%;width:${size}px;height:${Math.round(size * 0.8)}px;rotate:${Math.round(rand(0, 360))}deg;background:${pick(["#ffd0e2", "#f6a6c8", "#fde6ef"])};filter:blur(${f1(rand(0.8, 2.5))}px);opacity:${f1(rand(0.55, 0.9))};${timing(6, 9)}"></span>`;
+    // developer's request), each turned its own way, swaying. Not one straight
+    // band (2026-11-28, developer's request): a thin top fringe whose depth
+    // wavers across the window, and BUNCHES of blossom along the branches,
+    // so the lower edge is ragged and hangs lower where the branches reach.
+    // Bunch centres are in the branch SVG's units (680 x 200): x -> %, y -> px().
+    const BUNCHES: [number, number, number][] = [
+      [20, 22, 30], [90, 38, 32], [160, 48, 30], [230, 72, 28], [300, 98, 24], [372, 95, 20],
+      [150, 88, 20], [318, 32, 18],
+      [660, 14, 30], [600, 40, 30], [530, 72, 28], [480, 82, 24], [410, 68, 22], [365, 52, 18],
+      [580, 108, 20], [354, 18, 16],
+      // Two bunches filling the gaps between the top fringe and the branches
+      // (2026-11-28, developer's request; same petal count, shared out).
+      [240, 40, 24], [455, 42, 24],
+    ];
+    // (The lowest bunches at the branch tips were removed 2026-11-28: they hung
+    // over the playlist's action bar.)
+    const bunchWeight = BUNCHES.reduce((sum, b) => sum + b[2], 0);
+    const p1 = rand(0, 6), p2 = rand(0, 6);
+    const fringe = (x: number) => 22 + 10 * Math.sin(x * 0.011 + p1) + 6 * Math.sin(x * 0.031 + p2); // svg units, 6..38
+    const spot = (): [number, number] => {
+      if (Math.random() < 0.45) {
+        const x = rand(-20, 700);
+        return [x, rand(-12, fringe(x))];
+      }
+      let r = rand(0, bunchWeight);
+      const bunch = BUNCHES.find((b) => (r -= b[2]) < 0) ?? BUNCHES[0];
+      // Spread EVENLY over the bunch's oval (2026-11-28, developer's request:
+      // same outline, fewer petals piled in the middle). sqrt = even by area.
+      const angle = rand(0, Math.PI * 2), dist = Math.sqrt(Math.random());
+      return [bunch[0] + Math.cos(angle) * dist * bunch[2] * 1.3, bunch[1] + Math.sin(angle) * dist * bunch[2] * 0.8];
+    };
+    const CANOPY = ["#ffd0e2", "#f6a6c8", "#fde6ef"];
+    // FIXED counts, not n() (2026-11-28): n() grows with the page AREA, but the
+    // canopy is a strip whose height and petal sizes already follow the width
+    // (px()), so with n() it looked thin in smaller windows. These are the
+    // counts a big window had (n() at its top scale of 4).
+    // Petal SIZE has a floor (2026-11-28, developer: petals looked shrunk in a
+    // smaller window): at least 2.2x the mockup, like a big window. Fewer of
+    // the bigger petals then cover the same share of the strip (count x size²).
+    const widthScale = width / 680;
+    const petalScale = Math.max(widthScale, 2.2);
+    const cover = (widthScale / petalScale) ** 2;
+    const CANOPY_STILL = Math.round(840 * cover), CANOPY_SWAYING = Math.max(12, Math.round(40 * cover));
+    // FULLER (2026-11-28, developer's request, without costing frame rate):
+    // extra blossoms that never move, in a still layer over the branches, so
+    // their blur is drawn once. (Measured over CDP: inside the swaying branch
+    // layer they halved the frame rate; in a still layer they cost ~1 fps.)
+    let still = "";
+    for (let i = 0; i < CANOPY_STILL; i++) {
+      const [x, y] = spot();
+      const size = Math.round(rand(12, 28) * petalScale);
+      still += `<span class="prism-pl-canopy is-${pick(PETAL_SHAPES)}" style="left:${f1((x / 680) * 100)}%;top:${px(y) - size / 2}px;width:${size}px;height:${Math.round(size * 0.8)}px;rotate:${Math.round(rand(0, 360))}deg;background:${pick(CANOPY)};filter:blur(${f1(rand(1, 2.5))}px);opacity:${f1(rand(0.5, 0.85))}"></span>`;
+    }
+    html +=
+      `<span class="prism-pl-branches" style="left:0;top:0;width:100%;height:${px(200)}px">${branchSvg}</span>` +
+      `<span style="left:0;top:0;width:100%;height:${px(200)}px">${still}</span>`;
+    // The swaying ones on top, each on its own. Only a few (2026-11-28): every
+    // swaying petal costs frame rate (220 swaying ~24 fps, 20 swaying + 200
+    // still ~40 fps, measured over CDP; the old canopy was ~36).
+    for (let i = 0; i < CANOPY_SWAYING; i++) {
+      const [x, y] = spot();
+      const size = Math.round(rand(12, 30) * petalScale);
+      // The blur sits on a still child, so the sway doesn't redo it every frame.
+      html +=
+        `<span class="prism-pl-sway prism-pl-canopy is-${pick(PETAL_SHAPES)}" style="left:${f1((x / 680) * 100)}%;top:${px(y) - size / 2}px;width:${size}px;height:${Math.round(size * 0.8)}px;rotate:${Math.round(rand(0, 360))}deg;opacity:${f1(rand(0.55, 0.9))};${timing(6, 9)}">` +
+        `<span class="prism-still" style="background:${pick(CANOPY)};filter:blur(${f1(rand(0.8, 2.5))}px)"></span></span>`;
     }
     // Petals at three depths (far = small, faint, slow; near = big, blurred,
     // fast) and in three petal shapes (2026-11-25, developer's request): plain,
