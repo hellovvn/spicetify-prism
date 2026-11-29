@@ -623,7 +623,13 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   pink/blue wisps, dark dust lanes, dense stars) + 3 shooting stars that all fly down-left;
   Blossom petals at three depths (far small/faint, near big/blurred) in three petal shapes
   (plain, notched cherry via a CSS mask, oval; a five-petal flower was dropped) and the canopy
-  is soft blurred PETALS too (not round blobs) over blurred dark BRANCH shadows (SVG, swaying); Window rain = a few small + many big city
+  is soft blurred PETALS too (not round blobs) over blurred dark BRANCH shadows (SVG, swaying;
+  thicker + tapered since 2026-11-28); the canopy is a wavering top fringe + BUNCHES along the
+  branches (BUNCHES in themeSkies.ts), not one straight band (developer's request 2026-11-28);
+  most canopy petals are STILL (840), only 40 sway: each swaying petal costs frame rate, still
+  ones barely do. Canopy counts don't use n() (page area): the strip follows the width, and
+  canopy PETAL SIZES have a floor of 2.2x the mockup (petalScale), with the count shrunk by
+  (widthScale / petalScale)² so small windows get fewer, big petals, not many shrunk ones; Window rain = a few small + many big city
   lights that now and then dim, behind a RAIN-ON-GLASS SIMULATION on one canvas
   (`src/ui/rainGlass.ts`, developer's reference "Raindrops on Window Loop", calmer): lumpy
   drop sprites (never perfect circles), new drops landing and merging, drops >= SLIDE_RADIUS
