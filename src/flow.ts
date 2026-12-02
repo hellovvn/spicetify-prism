@@ -266,7 +266,7 @@ export function loadToneFit(uri: string): Promise<ToneSummary | null> {
 // (createFromPreview). The pure choices are in src/discover/discover.ts.
 
 export interface NewFindsProgress {
-  done: number; // artists looked up so far
+  done: number; // steps done: related artists read from Spotify, then artist genres looked up
   total: number;
 }
 
@@ -316,7 +316,11 @@ export async function findNewSongs(
     const list = overview.related.filter((r) => !seedArtists.some((s) => s.uri === r.uri)).slice(0, perSeed);
     list.forEach((r, i) => related.push({ ...r, fansOf: artist.name, match: relatedCloseness(i, list.length) }));
   }
-  const total = related.length;
+  // Progress covers BOTH slow parts: Spotify's related artists, then one
+  // MusicBrainz genre lookup per candidate artist (~1 per second). Until the
+  // candidates are known, the second part is estimated as one per artist.
+  // (Counting only the first part left the bar at "20 of 20" for 20-40 s.)
+  let total = related.length * 2 + seedArtists.length;
   let done = 0;
   onProgress({ done, total });
   await runPool(
@@ -341,6 +345,9 @@ export async function findNewSongs(
   // the same score as library songs (lyrics mood unknown). Like every Prism
   // song, a new find must share a kept genre; a seed with no genres can't
   // check that, so its new finds are rough guesses on tempo and key.
+  const lookedUp = new Set<string>();
+  total = done + new Set(candidates.map((c) => c.artist.toLowerCase())).size;
+  onProgress({ done, total });
   const withTags: { song: SimilarSong; tags: SourcedTag[] }[] = [];
   for (const song of candidates) {
     if (shouldStop()) break;
@@ -349,6 +356,10 @@ export async function findNewSongs(
       tags = await artistGenres(song.artist);
     } catch (error) {
       console.warn(`${LOG_PREFIX} new finds: no genres for one artist`, error);
+    }
+    if (!lookedUp.has(song.artist.toLowerCase())) {
+      lookedUp.add(song.artist.toLowerCase());
+      onProgress({ done: ++done, total });
     }
     if (kept.length === 0 || tagMatch(kept, tags).score > 0) withTags.push({ song, tags });
   }
