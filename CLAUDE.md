@@ -168,8 +168,8 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
 `tests/writeGuard.test.ts`; real test 2026-11-21 made a "[Prism test] ..." playlist, no other list changed).
   Note: `RootlistAPI.createPlaylist` has no public/private option; on the developer's account new
   playlists came out Private. The smoke test never creates playlists.
-- 9b (from the original spec, not built yet): optional second seed song. (A whole playlist as the
-  seed was built 2026-11-26, see GROW FROM A PLAYLIST; picking a few songs is still open.)
+- 9b DROPPED (2026-12-02, developer's call): a second seed song isn't needed, growing from a
+  playlist (see GROW FROM A PLAYLIST) covers several seed songs.
 - 10: Lyrics mood (word list) as an extra score. Done (tested by the developer 2026-11-21).
 - 12 (redesign, decided 2026-11-21): Playlist Prism becomes ONE page (Spicetify custom app,
   `/playlist-prism`) instead of popups. Header (top bar) icon only, no sidebar entry. Inside the
@@ -279,8 +279,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
       picked labels first.
   - 13d: create the N playlists. write.ts must allow SEVERAL new playlists per session, each still
     guarded (only URIs created in this session); confirm first; save stats records for each.
-    COMMITTED 2026-11-22 at the developer's request, BEFORE a real "Create playlists" run (still
-    untested with real playlists: do that run next). write.ts needed no
+    COMMITTED 2026-11-22; tested with real playlists since (developer, confirmed 2026-12-02). write.ts needed no
     change (createdThisSession was already a Set). Layout "B" (developer's pick): "Create playlists"
     on the cards screen opens a confirm screen (`src/ui/CreatePlaylists.tsx`) listing each playlist
     (empty groups skipped), a "Prism · " prefix switch (ON by default, developer's wish), then
@@ -371,7 +370,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   - 14d NEW VIEW: the playlist and its lyrics side by side, so the user can see the playlist
     while singing along. Never store or log lyrics text.
     BUILT 2026-11-27 (layout "C, lyrics first", developer's pick; button behaviour "2, switch
-    inside the view" was Claude's default, not picked by the developer: confirm). `src/ui/lyricsSplit.ts`
+    inside the view"; tested by the developer, merged in PR #64). `src/ui/lyricsSplit.ts`
     (always-on, pure parts tested in tests/lyricsSplit.test.ts). Spotify's lyrics button opens
     `.Root__cinema-view` (grid area left-sidebar..right-sidebar); while it's open Spotify gives
     `.Root__main-view` display:none + inert and slides `.Root__nav-bar` off screen (transform) +
@@ -387,8 +386,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     ONE SKY: side by side with a themed lyrics view, ONE sky (`.prism-split-sky`, built by buildSky for
     the whole area, first child of .Root__top-container) sits behind both halves; the playlist page's
     and the lyrics' own skies are display:none (`html[data-prism-lyrics-one-sky]`), the veil stays.
-    Two Milky Way skies were 2 x 264 animations. Still ~26 fps side by side vs ~34 Full: next suspect
-    is the frosted top bar (backdrop-filter blur 16px) re-blurring the moving sky every frame; saved as `prism:lyricsLayout` (default split). Only while
+    Two Milky Way skies were 2 x 264 animations. The layout is saved as `prism:lyricsLayout` (default split). Only while
     the lyrics button is active (not artwork/canvas) and the window minus the left panel is
     >= 980px. Checks run every 500 ms only while the view is open.
     Spotify 1.3.11 (installed 2026-11-27 by Spotify's own update when `spicetify watch -a`
@@ -610,7 +608,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   moods, tempo = a band if 70% of seed + picks share one (`commonTempo`, also used by
   suggestTone), view switched ON. Local only; a failure leaves the playlist fine.
   Not built yet (suggested): drifters first, Grow from a tone, split the drifters into a new
-  playlist. Open question: switch Settings' On/Off segmented choices to the Toggle too.
+  playlist.
 - PLAYLIST THEMES (2026-11-24, developer's picks after mockup rounds D-H; tested by the developer,
   committed 2026-11-24 in PR #10). Spotify's grey sticky bars (top bar + song-list column header)
   become twilight glass and its green accents (play buttons, liked ticks, playing title)
@@ -1130,9 +1128,8 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   inherit) and animate the parent: same look, the blur is drawn once (Northern lights ~10 -> ~23
   fps). Masks/clip-paths stay on the parent (they cut the blurred child exactly as before).
   Measure without touching the user's settings: `__prism.previewSky(theme)` draws a sky in an
-  overlay over the main view (`previewSky(null)` removes it). Still slow: Blossom canopy's ~360
-  swaying petals (count, not blur; ~4 fps). Swaying it in 6 "boughs" was much faster but the
-  developer found it looked weird (2026-11-27): keep each petal swaying on its own.
+  overlay over the main view (`previewSky(null)` removes it). Blossom canopy: swaying it in 6
+  "boughs" was much faster but the developer found it looked weird (2026-11-27): keep each petal swaying on its own.
   Every RUNNING CSS animation's element gets its style recalculated on each main frame, even
   when the animation itself runs on the graphics card (Blossom: ~530 elements, ~200 ms/s of
   main thread). Fewer animated elements = less main-thread work; canvas drawing helps the main
