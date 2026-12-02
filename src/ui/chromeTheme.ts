@@ -188,7 +188,7 @@ ${MENU_ICON_COLOURS.map(
 
 /* Spotify's DIALOGS (step 16h, developer's pick "A, Prism pop-up"): every
    pop-up Spotify opens in its GenericModal (Edit details, credits, keyboard
-   shortcuts...) looks like Prism's own pop-up: the page behind dims and blurs
+   shortcuts...) looks like Prism's own pop-up: the page behind dims, no blur
    (.prism-overlay) and the box is the glass card (.prism-glass-card, 20px
    corners). Text boxes are the glass text box (.prism-glass-input), the main
    button is Prism's main button (solid lavender, dark text, glow on hover),
@@ -196,8 +196,7 @@ ${MENU_ICON_COLOURS.map(
    from styles.ts because these dialogs live outside the Prism page. */
 ${ON} .GenericModal__overlay,
 ${ON} dialog[open]::backdrop {
-  background: rgba(20, 8, 40, 0.45) !important;
-  backdrop-filter: blur(6px);
+  background: rgba(20, 8, 40, 0.62) !important;
 }
 ${ON} .GenericModal__overlay { --spice-notification: #b794ff; }
 /* Some of Spotify's pop-ups (Keyboard shortcuts, Credits) are native <dialog>
