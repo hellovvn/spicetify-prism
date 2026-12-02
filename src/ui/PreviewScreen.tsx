@@ -35,6 +35,7 @@ import { allShownSelected, clearShown, selectShown } from "../sources/sources";
 import { growScorer, seedExclusions, seedName, seedTrackUris, type SeedData } from "../scoring/growSeed";
 import { SCREEN_HEIGHT } from "./styles";
 import { toggleTag as toggleInList } from "./tagSelection";
+import { TipWrap } from "./TipWrap";
 
 export interface PreviewScreenProps {
   seed: SeedData;
@@ -187,14 +188,13 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
   };
 
   const renderRow = (song: RankedSong) => (
+    // A tooltip with the full breakdown, on hover (Prism's tooltip look).
+    <TipWrap key={song.uri} text={breakdown(song)}>
     <label
-      key={song.uri}
       style={styles.row}
       className={`prism-row is-clickable${song.newFind ? " prism-new-find" : ""}`}
       // New finds: mint glass row + "New find" pill + sparkles (styles.ts).
       data-prism={song.newFind ? "new-find" : undefined}
-      // A tooltip with the full breakdown, on hover.
-      title={breakdown(song)}
     >
       <input
         type="checkbox"
@@ -212,6 +212,7 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
       </span>
       <SideInfo audio={song.audio} mood={song.mood} />
     </label>
+    </TipWrap>
   );
 
   return (
@@ -321,12 +322,9 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
 
       {/* The seed: always first in the playlist, can't be unticked. */}
       <div className="prism-row is-glass" style={{ ...styles.row, ...styles.seedRow }} data-prism="preview-seed">
-        <span
-          className="prism-checkbox is-locked"
-          role="img"
-          aria-label="Always included"
-          title={seed.kind === "song" ? "The seed song is always included" : "The seed songs are always included"}
-        />
+        <TipWrap text={seed.kind === "song" ? "The seed song is always included" : "The seed songs are always included"}>
+          <span className="prism-checkbox is-locked" role="img" aria-label="Always included" />
+        </TipWrap>
         <span style={styles.rowText}>
           {seed.kind === "song" ? (
             <span style={styles.name}>

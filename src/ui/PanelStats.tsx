@@ -26,6 +26,7 @@ import type { PlaylistExtras } from "../stats/playlistExtras";
 import { formatClock, formatLength, madeOn, panelSubtitle } from "./sidePanel";
 import { ScoreRing } from "./ScoreRing";
 import type { ScanProgress } from "../scan/scan";
+import { TipWrap } from "./TipWrap";
 
 export interface NowPlaying {
   name: string;
@@ -112,10 +113,12 @@ export function PanelStats({ record, nowPlaying, onOpenStats, loadExtras, loadTo
             numbers in a 2x2 grid beside it. */}
         <div className="prism-glass-panel" style={styles.quick}>
           {toneFit && toneFit.average !== null && (
-            <div style={styles.ringCell} title={toneFitText(toneFit)} data-prism="panel-tone-fit">
-              <ScoreRing score={toneFit.average} label="tone fit" testId="panel-tone-ring" />
-              <p style={styles.small}>tone fit</p>
-            </div>
+            <TipWrap text={toneFitText(toneFit)}>
+              <div style={styles.ringCell} data-prism="panel-tone-fit">
+                <ScoreRing score={toneFit.average} label="tone fit" testId="panel-tone-ring" />
+                <p style={styles.small}>tone fit</p>
+              </div>
+            </TipWrap>
           )}
           <div style={styles.quickGrid}>
             <Quick value={String(record.songCount)} label="songs" />
@@ -154,7 +157,8 @@ export function PanelStats({ record, nowPlaying, onOpenStats, loadExtras, loadTo
           <div className="prism-glass-panel" style={styles.card} data-prism="panel-tempo">
             <p style={styles.cardTitle}>Tempo</p>
             {/* One bar split in three: slow (under SLOW_BELOW BPM), mid, fast (FAST_FROM+). */}
-            <span className="prism-bar-track" style={styles.splitTrack} title={`slow = under ${SLOW_BELOW} BPM, fast = ${FAST_FROM}+ BPM`}>
+            <TipWrap text={`slow = under ${SLOW_BELOW} BPM, fast = ${FAST_FROM}+ BPM`}>
+            <span className="prism-bar-track" style={styles.splitTrack}>
               {tempoParts.map(([label, count, colour]) =>
                 count > 0 ? (
                   <span
@@ -165,6 +169,7 @@ export function PanelStats({ record, nowPlaying, onOpenStats, loadExtras, loadTo
                 ) : null
               )}
             </span>
+            </TipWrap>
             <div style={styles.legend}>
               {tempoParts.map(([label, count, colour]) => (
                 <span key={label} style={styles.legendItem}>

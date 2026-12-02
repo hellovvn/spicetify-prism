@@ -649,6 +649,90 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   animationiteration via wireSky). Left panel: NEWER_PANELS/NEWER_ROWS + rowSkyHtml branches in
   `src/theme/libraryTheme.ts`. Lyrics: LYRICS_LINE_COLOURS. Afterglow, Misty morning and Window
   rain were made darker/calmer than the mockups so Spotify's grey song text stays readable.
+  WINTER THEMES (2026-11-30, developer's picks after mockup rounds; PR open, not yet tested by the developer;
+  relay needs `npx wrangler deploy` to count them, until then they count as "none"): "snowfall"
+  "Snowfall" = mockup "Snowfall B": snow at three depths over a night city (two layers of building
+  shadows, snowy roofs, setbacks, antennas with blinking pink lights, water towers, lit windows; ONE
+  still SVG, only ~8% of windows switch off now and then) and "fairylights" "Fairy lights": 2 wires
+  that sag unevenly between random hooks (`lightString`, pure, tests/themeSkies.test.ts), bulbs hanging
+  at their own angles (60% twinkle) and blurred bokeh everywhere. Both rebuild after a >10% resize
+  (RESIZE_REBUILD_THEMES). Rejected: Snowfall A (village houses, several rounds incl. tree styles),
+  Frosted window, Winter village. Measured over CDP (2562px window): Snowfall ~69 fps, Fairy lights ~73.
+  Then (same day) "treelights" "Tree of lights" (Fairy lights mockup "I": spiral tree of 2 x 110 bulbs,
+  warm + pastel strands, at 76% of the width; only every other FRONT bulb animates (a brightness wave
+  climbing, opacity only): 160 per strand with scale ran at ~37 fps, now ~55; GOLDEN star (developer's
+  request), low dark building silhouettes behind it (`skylineHtml`, shared with Snowfall, 20% tall, few
+  windows); sized from the sky's HEIGHT (newSkyHtml got a `height` argument) so Settings' 72px preview
+  strip shows the whole tree; debug hook previewSky(theme, width?, height?) checks the strip).
+  Fairy lights' other mockup rounds (warm gold, curtain, criss-cross, festoon, seed lights, soft focus,
+  garland, lit branches, canopy, lit window) were rejected.
+  2026-12-01 (developer's calls): Fairy lights = always TWO strings (the random third one is gone) and
+  neighbouring bulbs never share a colour (`bulbColours`, pure, tested); every loop is a deep, even U
+  (hooks 200-260 apart, sag near the max); bokeh crowd the top half (12% stray lower). The left-panel
+  open row now draws the SAME string in small (rounded U loops, capped pastel bulbs, no colour twice in
+  a row, mid-row), built in rowSkyHtml.
+  Also 2026-12-01: "snowfall" was REMOVED too (developer's call; its skylineHtml stays for Tree of
+  lights), and Tree of lights' backdrop is now a row of snowy HOUSES (developer's request, replacing the
+  city blocks; `housesHtml`, skylineHtml deleted): pitched roofs with snow, chimneys, warm windows, two rows,
+  27% of the height (38% in the strip), ONE STILL SVG blurred by cityH/45 px on its own layer (will-change)
+  so the blur is drawn once. fps is no worse than without the houses (measured A/B over CDP).
+  NEW (2026-12-01): "snowflakes" "Frosted snowflakes" (developer's pick after a from-scratch round of 8
+  winter ideas -> "B, crystal snowflakes" -> two restyle rounds -> redesign "3, frosted glass"): big
+  snowflakes of see-through frosted glass (solid tapered arms filled white at .16 so overlaps glow,
+  white hexagon rings; kinds fern/plate/star; `snowflakeSvg` in src/theme/snowflake.ts, pure, tested)
+  turning slowly (.prism-pl-flakespin) as they fall (the snow loop, .prism-pl-snow.is-flake), over 4
+  soft pastel glows + twinkling ice dust. n(5) flakes (~15 on a 1700px page; 36 looked busy). Left-panel
+  row: pastel veils + 5 small glass flakes turning in place (.prism-lib-flake). Rejected on the way: the
+  line-drawn crystal versions B1-B6, faceted ice, macro photo, glitter flakes.
+  REDONE (2026-12-01) as mockup "D, Icy night" (developer: each flake must look like ONE fluid piece, not
+  shapes stuck together; goo/blur merges were rejected): `snowflakeOutline` traces the whole flake (6 arms with
+  branches, plate tips for "plate") as ONE closed path, smoothed with quadratic curves through midpoints;
+  frosted radial fill (stronger at the edge, `#prism-flake-frost`), a rim, nothing inside (veins + centre dot
+  removed 2026-12-01, developer's request), rim at .22 opacity; branches near the centre are cut short so
+  they stay inside their arm's 60-degree slice (fern branches crossed the next arm's; tested). Flakes NEVER
+  overlap each other: `flakeLanes` (pure, tested) gives every flake its own column (shuffled, flake width +
+  an even share of the spare room; flakes shrink if they don't all fit), no sideways drift, and wireSky
+  re-places a flake only inside its column (data-lo/data-hi). snowflakes rebuilds on resize now. Frosted EDGES: a still .prism-pl-frost layer in
+  front (inset white box-shadow + edge radial gradient). FINGER WRITING (developer's pick: mockup "A"'s words in
+  "C"'s lettering): "let it snow" wiped through a heavier frost patch top right (`frostWriting`: one inline SVG,
+  the words are a blurred hole in the frost via <mask id=prism-fw-mask>, a dark soft-edged wet fill like the mockup's
+  "winter"; the rim and drips were removed, developer's call). Lettering = the system's handwriting font (Segoe Script on Windows; Bradley
+  Hand / Snell Roundhand on macOS, else cursive), so it differs a little per OS. Not in Settings' strip. Left-panel row: 6 small
+  flakes FALL through the row in their own columns while turning (.prism-lib-flakefall > .prism-lib-flake). Sky: icy-blue night
+  (#0f1434 -> #283068), moon glow top right, icy glows, 5 big soft white glows (radial gradients, drifting), frost dust; flakes at TWO depths: n(4) far (small, .45-.6,
+  slow) + n(2) near (big, .95). Settings' strip (height < 200): 7 flakes sized for the strip falling only its height
+  (.is-short, --fall) in their own columns, like the page (spinning-in-place ones were dropped). Left panel + row + lyrics colours went icy blue too. Each flake is tinted with a
+  random Prism pastel (SNOWFLAKE_COLOURS: pink, sky, lavender, mint; butter yellow removed, "doesn't look
+  good"; frost + rim;
+  one gradient id per colour), developer's request; the row's flakes go through the pastels in turn. fps couldn't be judged
+  (a game was running: Fairy lights measured 12-18 then); an A/B of gradient vs flat fill vs no spin showed
+  no difference.
+  REDONE (2026-12-01, developer's picks after rounds of spiral, ribbon and tree-completion mockups,
+  then two from-scratch rounds): "treelights" "Tree of lights" = mockup "K, Under the moon": a lone pine
+  silhouette (still SVG, 4 tiers) with warm twinkling lights (.prism-pl-treelight) and the golden star on a
+  snowy hilltop at 72% of the width, a big soft moon behind it (dimmed to .55 so songs stay readable), a far
+  ridge with small pines, stars, 2 shooting stars (shootingStars, none in the strip) and snow. Placed from the
+  BOTTOM in px, sized from the sky's height (fits the 72px strip). housesHtml deleted. ~55 fps (2562px).
+  Left-panel row: a small moon + little lit pine on the right (.prism-lib-moon/.prism-lib-pine).
+  NEW "baubles" "Glass baubles" = mockup "H, Bauble close-up": a CURTAIN OF TINY LIGHTS along the top (pick "B" of the 3rd top round: fine
+  strands hanging straight down at different lengths, one still SVG, with tiny warm lights that twinkle,
+  opacity only, radial-gradient glow, no blur; before it: detailed boughs + snow, a green garland, a bush
+  canopy, blurred string lights "F", and a shadow garland wrapped in lights were all tried and dropped), the
+  baubles hanging between the strands on chains from above the top edge. Unit u = px(1) (Settings strip:
+  height/150), big see-through glass baubles (pastel radial gradient, white glint, gold cap; the
+  little yellow spark was removed) hanging on SHORT gold link chains (GOLD_CHAIN, an SVG tile repeated down; pick "L" after
+  three string rounds; not dangling, developer's request) and swinging (.prism-pl-swing, rotate only, nothing
+  blurred), blurred warm/pastel bokeh (still children). No snow (removed, developer's request).
+  Left-panel row: 4 bigger baubles (20-26px, gold cap + shine, no chains) gently swaying mid-row. ~70 fps. Rebuilds on resize
+  (.prism-lib-bauble).
+  REMOVED 2026-12-01 (developer's call, after all the rounds above): "treelights" Tree of lights and "baubles"
+  Glass baubles (sky code, left-panel rows, CSS, swatches, relay list, tests). Settings' theme strip stays 110px.
+  Winter themes now: Fairy lights, Frosted snowflakes. Two more themes were built and
+  then REMOVED ("I don't love them enough"): "fireside" (fireplace + snowy window) and "village"
+  ("Christmas village": a blurred shop street drawn as one still SVG <img>, crisp snow on top). Also
+  mocked up, not built: a snowy-forest bokeh theme (A twilight / B misty white / C branch frame) and a
+  cozy cabin room (fireplace, lit tree, windows); a realistic video-loop theme would need licensed
+  footage and a download-on-first-use plan (size).
   Prism's own page still keeps its twilight sky. SETTINGS PICKER = "D": `.prism-seg.is-pills`
   (wrapping pills) + `ThemeStrip` (the chosen theme's real sky). BUG FIXED with it: the page
   updater's clear() removed EVERY .prism-pl-sky in the window (lyrics view, preview strip); it

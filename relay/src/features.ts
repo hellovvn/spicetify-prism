@@ -30,7 +30,7 @@ export const SETTINGS = ["lyrics_look", "side_panel", "own_lastfm_key", "uses_to
 export type Setting = (typeof SETTINGS)[number];
 
 /** Settings > Playlist theme ids (tests check this matches src/theme/playlistTheme.ts). */
-export const THEMES = ["none", "twilight", "aurora", "stars", "milkyway", "nebula", "afterglow", "mist", "blossom", "rain"] as const;
+export const THEMES = ["none", "twilight", "aurora", "stars", "milkyway", "nebula", "afterglow", "mist", "blossom", "rain", "fairylights", "snowflakes"] as const;
 
 /** What Prism sends once a day. */
 export interface FeatureReport {

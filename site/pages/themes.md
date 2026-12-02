@@ -10,7 +10,10 @@
 Choose one in [Settings](settings.html) &gt; **Playlist theme**:
 
 **Twilight**, **Northern lights**, **Starry night**, **Milky Way**, **Bubble nebula**,
-**Afterglow**, **Misty morning**, **Blossom canopy** and **Window rain**.
+**Afterglow**, **Misty morning**, **Blossom canopy**, **Window rain**, and two for winter:
+**Fairy lights** (two strings of twinkling pastel bulbs) and **Frosted snowflakes** (frosted
+pastel snowflakes, near and far, slowly turning as they fall through an icy-blue night, with
+"let it snow" written in the frost).
 
 ## What changes
 
