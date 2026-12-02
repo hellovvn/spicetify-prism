@@ -4,7 +4,7 @@
 // relay (relay/src/report.ts) accepts. The SAME parseReport check runs here and on the
 // relay, so what Prism lets you send is exactly what the relay takes.
 //
-// Privacy: details never contain the Last.fm key, lyrics, or song/playlist names.
+// Privacy: details never contain keys, lyrics, or song/playlist names.
 // Error lines are scrubbed (scrubText) and the user sees every detail before sending.
 
 import { parseReport, type ReportInput } from "../../relay/src/report";
@@ -106,8 +106,8 @@ const MAX_ERROR_LENGTH = 200;
 
 /**
  * Makes one error line safe to post publicly:
- * - the given secrets (the Last.fm key) become "[hidden]",
- * - api_key=... in URLs too (in case the key changed since),
+ * - the given secrets become "[hidden]",
+ * - api_key=... in URLs too,
  * - Spotify links/URIs become "spotify:<kind>" (no ids),
  * - text in quotes (often a song or playlist name) becomes "…".
  */

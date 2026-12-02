@@ -78,7 +78,7 @@ export function effectiveTheme(main: PlaylistThemeId, overrides: ThemeOverrides,
 }
 
 // A song's main genre: its strongest tag that isn't a personal label.
-// null = no tags (not scanned yet, or Last.fm had none).
+// null = no tags (not scanned yet, or MusicBrainz had none).
 export function mainGenre(tags: SourcedTag[] | null | undefined): string | null {
   let best: SourcedTag | null = null;
   for (const tag of tags ?? []) {

@@ -1,5 +1,6 @@
-// Tag cleanup: turns Last.fm's messy, user-made tags into a short list of
-// useful genre/mood tags with weights from 0 to 1.
+// Tag cleanup: turns messy, user-made labels (MusicBrainz/ListenBrainz since
+// 2026-12-01, Last.fm before) into a short list of useful genre/mood tags with
+// weights from 0 to 1.
 //
 // This is a PURE function: same input, same output, no network, no Spotify.
 // That makes it easy to unit-test (see tests/cleanTags.test.ts).
@@ -8,7 +9,7 @@
 // removing junk: real data showed junk tags at the top (e.g. "love at first
 // listen" = 100) squashing real tags like "sad" down to 4.
 
-import type { LastfmTag } from "../lastfm/client";
+import type { RawTag } from "./rawTag";
 import { isKnownTag } from "./knownTags";
 
 // A cleaned tag. weight is relative: the song's strongest real tag is 1.0.
@@ -255,7 +256,7 @@ function isJunk(name: string, artistNames: Set<string>, title: Set<string>): boo
   );
 }
 
-export function cleanTags(tags: LastfmTag[], options: CleanOptions = {}): CleanTag[] {
+export function cleanTags(tags: RawTag[], options: CleanOptions = {}): CleanTag[] {
   const minWeight = options.minWeight ?? 0.05;
   const maxTags = options.maxTags ?? 15;
   const artistNames = new Set((options.artistNames ?? []).map(normalizeTagName));

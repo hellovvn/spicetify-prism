@@ -76,7 +76,7 @@ The open playlist's stats in Spotify's right-hand panel while you listen. [Read 
 
 Moving skies for Spotify, a different one per playlist if you like, and lyrics side by side with the playing playlist. [Read the guide →](https://hellovvn.github.io/spicetify-prism/themes.html)
 
-Prism judges every song on its own Last.fm tags, lyrics mood, tempo and key
+Prism judges every song on its own genres (from MusicBrainz), lyrics mood, tempo and key
 ([how songs are matched](https://hellovvn.github.io/spicetify-prism/how-it-works.html)). It only
 writes to Spotify when you click a button that says so, and never deletes playlists or removes songs
 ([what Prism changes](https://hellovvn.github.io/spicetify-prism/what-prism-changes.html)).
@@ -88,7 +88,7 @@ switch that off in Settings > Feedback ([privacy](https://hellovvn.github.io/spi
 ## Install
 
 You need the Spotify desktop app and [Spicetify](https://spicetify.app/docs/getting-started).
-No Last.fm account or key needed ([use your own key](https://hellovvn.github.io/spicetify-prism/lastfm-key.html) if you like). Tested on Windows; macOS and Linux should work
+No accounts or keys needed. Tested on Windows; macOS and Linux should work
 ([report](https://github.com/hellovvn/spicetify-prism/issues) anything that breaks).
 
 There are **two ways** to install Prism. Pick one:
@@ -130,8 +130,10 @@ Prism is free. If it makes your playlists nicer, you can buy me a coffee (also f
 
 ## Credits and license
 
-Genre and mood tags and similar songs come from [Last.fm](https://www.last.fm/) (powered by
-AudioScrobbler). Tempo, key and lyrics come from Spotify. Prism isn't made by or connected to
-Last.fm or Spotify. Developing Prism: [development guide](https://hellovvn.github.io/spicetify-prism/development.html).
+Genres come from [MusicBrainz](https://musicbrainz.org/) (via [ListenBrainz](https://listenbrainz.org/)),
+shared by their contributors under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
+Tempo, key, lyrics and similar artists come from Spotify. Prism isn't made by or connected to
+MusicBrainz, ListenBrainz or Spotify. (Until December 2026 tags came from Last.fm, whose API is now
+paid only.) Developing Prism: [development guide](https://hellovvn.github.io/spicetify-prism/development.html).
 
 [MIT](LICENSE)

@@ -17,7 +17,7 @@
 //                falling to 0 at 20% outside it.
 // Parts the tone doesn't set, or the song has no data for, are left out of
 // the average (like Grow, songs aren't punished for missing data). A song
-// with no Last.fm tags at all, in a tone with genres, is scored on mood and
+// with no genre labels at all, in a tone with genres, is scored on mood and
 // tempo only and marked PARTIAL (a faded ring: a rough guess). With no mood
 // or tempo to go on either, it gets no score ("–").
 
@@ -55,7 +55,7 @@ export const TONE_WEIGHTS = { genres: 0.6, mood: 0.15, tempo: 0.15 };
 export const DRIFT_BELOW = 0.5;
 // How much of the genre part comes from the best genre (the rest: how many).
 const BEST_GENRE_SHARE = 0.75;
-// A tag at least this strong (Last.fm's top tag = 1) counts fully.
+// A tag at least this strong (the song's top tag = 1) counts fully.
 const FULL_STRENGTH = 0.5;
 
 export function isToneEmpty(tone: Pick<PlaylistTone, "genres" | "moods" | "tempo">): boolean {
@@ -75,7 +75,7 @@ export interface ToneMatch {
   genres: string[]; // the tone's genres this song has, strongest first
   moods: Mood[]; // the tone's moods that are main moods of this song
   tempoFits: boolean | null; // null = tone has no tempo, or BPM unknown
-  partial: boolean; // no Last.fm tags: scored on mood + tempo only
+  partial: boolean; // no genre labels: scored on mood + tempo only
 }
 
 export function genreFit(toneGenres: string[], songTags: SourcedTag[]): { score: number; matched: string[] } {
@@ -146,11 +146,11 @@ export function scoreAgainstTone(tone: Pick<PlaylistTone, "genres" | "moods" | "
 
 // "Fits: dark r&b, desire, slow" / "Drifts: no shared genres" for the tooltip.
 export function describeMatch(tone: Pick<PlaylistTone, "genres" | "moods" | "tempo">, match: ToneMatch, bpm: number | null): string {
-  if (match.score === null) return "Not scored: Last.fm has no tags for this song, and there's no lyrics mood or tempo to go on";
+  if (match.score === null) return "Not scored: MusicBrainz has no genres for this song, and there's no lyrics mood or tempo to go on";
   const parts = [...match.genres.slice(0, 3), ...match.moods];
   if (match.tempoFits) parts.push(tone.tempo);
   const pct = match.partial
-    ? `~${Math.round(match.score * 100)}% tone match (a rough guess: no Last.fm tags, so mood and tempo only)`
+    ? `~${Math.round(match.score * 100)}% tone match (a rough guess: no genres, so mood and tempo only)`
     : `${Math.round(match.score * 100)}% tone match`;
   const misses: string[] = [];
   if (tone.genres.length > 0 && match.genres.length === 0 && !match.partial) misses.push("no shared genres");

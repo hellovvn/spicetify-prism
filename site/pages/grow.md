@@ -16,8 +16,8 @@ To grow from a **whole playlist**, right-click it and choose **Grow from this pl
 ## Step by step
 
 1. Prism shows the song's genre tags, tempo, key and lyrics mood. Switch off any tag that doesn't fit.
-2. Choose how many **new finds** you want (Off, 5, 10, 20, or your own number up to 50): similar songs from Last.fm that aren't
-   in your library yet. They're marked in mint and only go into the new playlist.
+2. Choose how many **new finds** you want (Off, 5, 10, 20, or your own number up to 50): top songs by artists Spotify says fans of
+   your song's artist also like, that share its genres and aren't in your library yet. They're marked in mint and only go into the new playlist.
 3. Pick where your own songs can come from: any of your playlists and/or Liked Songs. Or click
    **Skip** to get only new finds (not possible with new finds Off).
 4. Prism scans the playlists and ranks every song with a score ring, the shared tags and why it matched.

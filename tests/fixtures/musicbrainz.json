@@ -1,0 +1,503 @@
+{
+ "_note": "Real answers recorded 2026-12-01 from musicbrainz.org (recording + artist search) and api.listenbrainz.org (metadata, inc=tag), trimmed to the fields Prism reads. Don't 'fix' them.",
+ "recordingSearch": {
+  "recordings": [
+   {
+    "id": "7383ef17-d9f4-4e92-8182-e739fdccbdd4",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ],
+    "tags": [
+     {
+      "count": 1,
+      "name": "alternative r&b"
+     },
+     {
+      "count": 1,
+      "name": "trap soul"
+     }
+    ]
+   },
+   {
+    "id": "329f8582-478e-4184-b157-0e40f21642fd",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ],
+    "tags": [
+     {
+      "count": 1,
+      "name": "new wave"
+     },
+     {
+      "count": 1,
+      "name": "pop rap"
+     },
+     {
+      "count": 1,
+      "name": "party"
+     },
+     {
+      "count": 1,
+      "name": "synthwave"
+     }
+    ]
+   },
+   {
+    "id": "e5dd9ecb-3fd1-4e85-9c4b-521ec87c8840",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ],
+    "tags": [
+     {
+      "count": 1,
+      "name": "rock"
+     },
+     {
+      "count": 3,
+      "name": "electronic"
+     },
+     {
+      "count": 2,
+      "name": "pop"
+     },
+     {
+      "count": 1,
+      "name": "dubstep"
+     },
+     {
+      "count": 1,
+      "name": "ambient"
+     },
+     {
+      "count": 2,
+      "name": "jazz"
+     },
+     {
+      "count": 1,
+      "name": "hip hop"
+     },
+     {
+      "count": 1,
+      "name": "indie rock"
+     },
+     {
+      "count": 3,
+      "name": "soul"
+     },
+     {
+      "count": 1,
+      "name": "sexy"
+     },
+     {
+      "count": 1,
+      "name": "romantic"
+     },
+     {
+      "count": 1,
+      "name": "dark"
+     },
+     {
+      "count": 2,
+      "name": "r&b"
+     },
+     {
+      "count": 5,
+      "name": "contemporary r&b"
+     },
+     {
+      "count": 1,
+      "name": "alternative r&b"
+     }
+    ]
+   },
+   {
+    "id": "7a445048-9883-4d6d-aaf3-538c9b6250d9",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ]
+   },
+   {
+    "id": "8b237357-595b-4b97-83c3-dad008fa38de",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ]
+   },
+   {
+    "id": "2be3e533-5ce0-4e17-b7c1-2a4f4d3bef38",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ]
+   },
+   {
+    "id": "683935e7-9600-439e-b084-e859bcfc46fb",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ]
+   },
+   {
+    "id": "25a1c1be-d667-4b88-9eb2-75d28a57c6be",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ]
+   },
+   {
+    "id": "9022a606-0348-46af-a617-5391de54e4df",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ]
+   },
+   {
+    "id": "5b1d1c0f-42d7-43f1-b522-84ae00a4d19a",
+    "score": 100,
+    "title": "Often",
+    "artist-credit": [
+     {
+      "name": "The Weeknd",
+      "artist": {
+       "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+       "name": "The Weeknd",
+       "sort-name": "Weeknd, The"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "listenbrainz": {
+  "7383ef17-d9f4-4e92-8182-e739fdccbdd4": {
+   "tag": {
+    "artist": [
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 1,
+      "genre_mbid": "c0dccaaa-171d-4355-b5c6-10ae392c1087",
+      "tag": "hypnagogic pop"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 1,
+      "genre_mbid": "1b50083b-1afa-4778-82c8-548b309af783",
+      "tag": "dubstep"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 1,
+      "genre_mbid": "1b5e7b16-336b-473e-a364-5120413a9827",
+      "tag": "soul"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 3,
+      "tag": "2010s"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 1,
+      "genre_mbid": "89255676-1f14-4dd8-bbad-fca839d6aff4",
+      "tag": "electronic"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 3,
+      "genre_mbid": "911c7bbb-172d-4df8-9478-dbff4296e791",
+      "tag": "pop"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 7,
+      "genre_mbid": "4bb4043a-0ee5-4b84-93fa-6ba4567a6ba0",
+      "tag": "contemporary r&b"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 6,
+      "genre_mbid": "988e91a3-3341-416d-b7f8-7dbef6848dac",
+      "tag": "synth-pop"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 3,
+      "tag": "2020s"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 1,
+      "genre_mbid": "52faa157-6bad-4d86-a0ab-d4dec7d2513c",
+      "tag": "hip hop"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 14,
+      "genre_mbid": "31be54b2-4d0c-42df-aa44-c496c7b4c3c3",
+      "tag": "r&b"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 7,
+      "genre_mbid": "b739a895-85ed-4ad3-8717-4e9ef5387dd8",
+      "tag": "dance-pop"
+     },
+     {
+      "artist_mbid": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+      "count": 7,
+      "genre_mbid": "4e03fb35-d571-4111-824d-88c9f8a3d0c9",
+      "tag": "alternative r&b"
+     }
+    ],
+    "recording": [
+     {
+      "count": 1,
+      "genre_mbid": "bbfa4b39-8bb2-47e0-b457-55fee5e51511",
+      "tag": "trap soul"
+     },
+     {
+      "count": 1,
+      "genre_mbid": "4e03fb35-d571-4111-824d-88c9f8a3d0c9",
+      "tag": "alternative r&b"
+     }
+    ],
+    "release_group": [
+     {
+      "count": 1,
+      "genre_mbid": "89255676-1f14-4dd8-bbad-fca839d6aff4",
+      "tag": "electronic"
+     },
+     {
+      "count": 4,
+      "genre_mbid": "911c7bbb-172d-4df8-9478-dbff4296e791",
+      "tag": "pop"
+     },
+     {
+      "count": 1,
+      "genre_mbid": "a715278f-1580-409f-8078-4ffbc800e08b",
+      "tag": "jazz"
+     },
+     {
+      "count": 2,
+      "genre_mbid": "52faa157-6bad-4d86-a0ab-d4dec7d2513c",
+      "tag": "hip hop"
+     },
+     {
+      "count": 1,
+      "genre_mbid": "3f3388b4-e36a-4bf8-a0be-66b10d92aaa4",
+      "tag": "electropop"
+     },
+     {
+      "count": 4,
+      "genre_mbid": "b739a895-85ed-4ad3-8717-4e9ef5387dd8",
+      "tag": "dance-pop"
+     },
+     {
+      "count": 1,
+      "genre_mbid": "d3ebe947-7c03-43f5-b333-09379881b0f6",
+      "tag": "alternative pop"
+     },
+     {
+      "count": 1,
+      "tag": "english"
+     },
+     {
+      "count": 2,
+      "genre_mbid": "31be54b2-4d0c-42df-aa44-c496c7b4c3c3",
+      "tag": "r&b"
+     },
+     {
+      "count": 5,
+      "genre_mbid": "4bb4043a-0ee5-4b84-93fa-6ba4567a6ba0",
+      "tag": "contemporary r&b"
+     },
+     {
+      "count": 6,
+      "genre_mbid": "4e03fb35-d571-4111-824d-88c9f8a3d0c9",
+      "tag": "alternative r&b"
+     },
+     {
+      "count": 1,
+      "genre_mbid": "bbfa4b39-8bb2-47e0-b457-55fee5e51511",
+      "tag": "trap soul"
+     },
+     {
+      "count": 1,
+      "tag": "offizielle charts"
+     },
+     {
+      "count": 1,
+      "tag": "5+ wochen"
+     }
+    ]
+   }
+  }
+ },
+ "chosenId": "7383ef17-d9f4-4e92-8182-e739fdccbdd4",
+ "artistSearch": {
+  "artists": [
+   {
+    "id": "c8b03190-306c-4120-bb0b-6f2ebfc06ea9",
+    "score": 100,
+    "name": "The Weeknd",
+    "sort-name": "Weeknd, The",
+    "tags": [
+     {
+      "count": 1,
+      "name": "electronic"
+     },
+     {
+      "count": 4,
+      "name": "pop"
+     },
+     {
+      "count": 1,
+      "name": "dubstep"
+     },
+     {
+      "count": 1,
+      "name": "dance"
+     },
+     {
+      "count": 2,
+      "name": "hip hop"
+     },
+     {
+      "count": 1,
+      "name": "soul"
+     },
+     {
+      "count": 6,
+      "name": "synth-pop"
+     },
+     {
+      "count": 1,
+      "name": "electropop"
+     },
+     {
+      "count": 0,
+      "name": "rnb"
+     },
+     {
+      "count": 7,
+      "name": "dance-pop"
+     },
+     {
+      "count": 1,
+      "name": "hypnagogic pop"
+     },
+     {
+      "count": 15,
+      "name": "r&b"
+     },
+     {
+      "count": 8,
+      "name": "contemporary r&b"
+     },
+     {
+      "count": 3,
+      "name": "2010s"
+     },
+     {
+      "count": 8,
+      "name": "alternative r&b"
+     },
+     {
+      "count": 0,
+      "name": "pbr&b"
+     },
+     {
+      "count": 3,
+      "name": "2020s"
+     },
+     {
+      "count": 1,
+      "name": "funk brasileiro"
+     }
+    ]
+   },
+   {
+    "id": "b3258adb-41f6-4a99-bf3c-82e1d40cb5fa",
+    "score": 64,
+    "name": "The Weeknd's Hair",
+    "sort-name": "The Weeknd's Hair"
+   }
+  ]
+ }
+}

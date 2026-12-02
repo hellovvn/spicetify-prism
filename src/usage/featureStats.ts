@@ -10,7 +10,6 @@ import type { FeatureReport, Setting } from "../../relay/src/features";
 import { REPORT_RELAY_URL } from "../report/send";
 import { LOG_PREFIX } from "../log";
 import {
-  getOwnLastfmKey,
   loadLyricsThemeSetting,
   loadPanelStatsSetting,
   loadPlaylistThemeOverrides,
@@ -32,7 +31,6 @@ function settingsSnapshot(): { settings: Setting[]; theme: string } {
   const settings: Setting[] = [];
   if (isLyricsThemeOn(loadLyricsThemeSetting())) settings.push("lyrics_look");
   if (isPanelStatsOn(loadPanelStatsSetting())) settings.push("side_panel");
-  if (getOwnLastfmKey()) settings.push("own_lastfm_key");
   if (Object.keys(parseTones(loadTonesText())).length > 0) settings.push("uses_tones");
   if (Object.keys(parseThemeOverrides(loadPlaylistThemeOverrides())).length > 0) settings.push("uses_playlist_themes");
   return { settings, theme: parsePlaylistTheme(loadPlaylistThemeSetting()) };

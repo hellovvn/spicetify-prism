@@ -5,7 +5,7 @@
 // Like editGroups.ts, each edit returns NEW groups and never changes the old.
 //
 // How a song is sorted, in plain words:
-// 1. A song MATCHES a group when it has one of the group's genres (a Last.fm
+// 1. A song MATCHES a group when it has one of the group's genres (a
 //    tag), or one of the group's moods is a main mood of its lyrics.
 // 2. How WELL it fits (0..1) mixes two parts, weighted by "Group mostly by":
 //      genre part = the song's weights for the group's genres, added up

@@ -18,7 +18,6 @@ export const NAV = [
       ["index", "Home"],
       ["install", "Install"],
       ["settings", "Settings"],
-      ["lastfm-key", "Last.fm key"],
     ],
   },
   {

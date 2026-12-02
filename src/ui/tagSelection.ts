@@ -19,18 +19,21 @@ export function keptTags(tags: SourcedTag[], offNames: string[]): SourcedTag[] {
 
 // Can the user continue to the next step with these tags?
 // Rule (decided with the developer): tags define the vibe; BPM/key/lyrics
-// only RANK songs within it. So zero tags = blocked, artist-only = warned.
+// only RANK songs within it. All switched off = blocked, artist-only = warned.
+// No genres at all = allowed since 2026-12-01 (MusicBrainz knows about half of
+// all songs): every match is then a rough guess on mood + tempo + key.
 export type SeedStatus =
   | { kind: "ok" }
   | { kind: "artist-only"; message: string } // allowed, with a warning
   | { kind: "all-off"; message: string } // blocked
-  | { kind: "no-tags"; message: string }; // blocked
+  | { kind: "no-tags"; message: string }; // allowed, with a note
 
 export function seedStatus(allTags: SourcedTag[], kept: SourcedTag[]): SeedStatus {
   if (allTags.length === 0) {
     return {
       kind: "no-tags",
-      message: "Last.fm doesn't know this song or its artist well enough. Try a different seed song.",
+      message:
+        "MusicBrainz has no genres for this song, so Prism will match on lyrics mood, tempo and key only. Those matches are rough guesses (a faded ring).",
     };
   }
   if (kept.length === 0) {
@@ -46,7 +49,7 @@ export function seedStatus(allTags: SourcedTag[], kept: SourcedTag[]): SeedStatu
 }
 
 export function canContinue(status: SeedStatus): boolean {
-  return status.kind === "ok" || status.kind === "artist-only";
+  return status.kind !== "all-off";
 }
 
 // Splits tags into the song's own and the artist's, for the two chip rows.

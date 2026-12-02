@@ -28,7 +28,7 @@ import { loadNewCountText, saveNewCountText } from "../storage";
 import type { RankedSong } from "../scoring/rank";
 import type { ScanProgress } from "../scan/scan";
 import type { PlaylistSeedData, SeedData, SongSeedData } from "../scoring/growSeed";
-import { blendMood, blendTags, playlistSeedMessage, tempoRange } from "../scoring/playlistSeed";
+import { blendMood, blendTags, NO_GENRES_NOTE, playlistSeedMessage, tempoRange } from "../scoring/playlistSeed";
 import { tagColours } from "./tagLabels";
 import { ScanningPrism } from "./PrismIcon";
 
@@ -491,9 +491,9 @@ function PlaylistSeedContent({ data, seed, offNames, setOffNames, offSongs, setO
         )}
       </div>
 
-      {message && (
+      {(message || seed.tags.length === 0) && (
         <p role="status" data-prism="status" className="prism-notice">
-          {message}
+          {message ?? NO_GENRES_NOTE}
         </p>
       )}
 

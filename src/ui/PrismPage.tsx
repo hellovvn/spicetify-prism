@@ -10,7 +10,7 @@
 //   addto      "Add with Prism": the 5 playlists that fit a song best
 //   demo-scan  DEV/TEST: scan screen with a fake scan (smoke test)
 //   demo-stats DEV/TEST: stats page with sample numbers (smoke test)
-// Settings (the Last.fm key) open ON TOP of whichever of these is showing:
+// Settings open ON TOP of whichever of these is showing:
 // the screen underneath is only hidden, so "Back" returns to it unchanged
 // (e.g. a half-finished Prism keeps its chips, picks and scan results).
 //
@@ -101,7 +101,6 @@ const newId = () => `local-${++localIds}`;
 function actionFor(request: PageRequest, id: string): PageAction {
   switch (request.go) {
     case "start":
-      // No key needed: without one of their own, users get Prism's shared key (lastfm/sharedKey.ts).
       return { view: { kind: "prism", seed: request.seed, id } };
     case "settings":
       return { settings: {} };

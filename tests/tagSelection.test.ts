@@ -52,14 +52,14 @@ describe("seedStatus: can the user continue?", () => {
     ["only artist tags kept -> warned but allowed", tags, artistTags, "artist-only", true],
     ["song had ONLY artist tags to begin with -> warned but allowed", artistTags, artistTags, "artist-only", true],
     ["every tag switched off -> blocked", tags, [], "all-off", false],
-    ["no tags at all for song or artist -> blocked", [], [], "no-tags", false],
+    ["no tags at all for song or artist -> allowed, with a note (rough guesses)", [], [], "no-tags", true],
   ])("%s", (_label, all, kept, kind, allowed) => {
     const status = seedStatus(all as SourcedTag[], kept as SourcedTag[]);
     expect(status.kind).toBe(kind);
     expect(canContinue(status)).toBe(allowed);
   });
 
-  test("blocked and warned states always explain why", () => {
+  test("blocked, warned and no-genre states always explain why", () => {
     for (const status of [seedStatus(tags, []), seedStatus([], []), seedStatus(tags, artistTags)]) {
       expect("message" in status && status.message.length > 10).toBe(true);
     }

@@ -1,7 +1,7 @@
 <!-- description: Install Prism, the Spicetify app for Spotify: one PowerShell line on Windows, or three steps by hand. -->
 # Install
 
-<p class="lead">You need the Spotify desktop app and <a href="https://spicetify.app/docs/getting-started">Spicetify</a>. No Last.fm account needed.</p>
+<p class="lead">You need the Spotify desktop app and <a href="https://spicetify.app/docs/getting-started">Spicetify</a>. No accounts or keys needed.</p>
 
 Tested on Windows (Spicetify 2.46). macOS and Linux should work but haven't been tried yet:
 please [report](https://github.com/hellovvn/spicetify-prism/issues) anything that breaks.
@@ -36,8 +36,7 @@ Marketplace can't install custom apps itself, so it takes three steps:
    spicetify apply
    ```
 
-Then open Spotify and click the Prism star in the top bar. That's it: Prism comes with a shared
-Last.fm key. Adding [your own key](lastfm-key.html) is optional.
+Then open Spotify and click the Prism star in the top bar. That's it: nothing to sign up for.
 
 ## Updating
 
