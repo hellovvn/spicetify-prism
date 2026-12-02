@@ -13,7 +13,9 @@ import { tagColours } from "../ui/tagLabels";
 export type PlaylistThemeId =
   | "none" | "aurora" | "stars" | "nebula"
   // Added 2026-11-25 (developer's picks): Prism's own twilight sky and six new looks.
-  | "twilight" | "afterglow" | "mist" | "milkyway" | "rain" | "blossom";
+  | "twilight" | "afterglow" | "mist" | "milkyway" | "rain" | "blossom"
+  // Winter + Christmas (2026-11-30, developer's picks after mockup rounds).
+  | "fairylights" | "snowflakes";
 
 // In the order Settings shows them.
 export const PLAYLIST_THEMES: { id: PlaylistThemeId; label: string }[] = [
@@ -27,6 +29,8 @@ export const PLAYLIST_THEMES: { id: PlaylistThemeId; label: string }[] = [
   { id: "mist", label: "Misty morning" },
   { id: "blossom", label: "Blossom canopy" },
   { id: "rain", label: "Window rain" },
+  { id: "fairylights", label: "Fairy lights" },
+  { id: "snowflakes", label: "Frosted snowflakes" },
 ];
 
 // Settings sends this after a change, so open playlists update at once.
@@ -135,6 +139,8 @@ export const LYRICS_LINE_COLOURS: Record<Exclude<PlaylistThemeId, "none">, { pas
   milkyway: { passed: "#e6e0ff", inactive: "rgba(200, 190, 255, 0.58)" },
   rain: { passed: "#ffe9cf", inactive: "rgba(255, 213, 158, 0.6)" },
   blossom: { passed: "#ffe2ee", inactive: "rgba(255, 190, 215, 0.62)" },
+  fairylights: { passed: "#fff0d6", inactive: "rgba(255, 214, 170, 0.62)" },
+  snowflakes: { passed: "#eef4ff", inactive: "rgba(200, 215, 255, 0.6)" },
 };
 
 // Which of Spotify's pages a playlist theme paints (step 16, developer's pick

@@ -52,7 +52,7 @@ describe("rowSkyHtml", () => {
 });
 
 describe("newer themes (2026-11-25)", () => {
-  const newer = ["twilight", "afterglow", "mist", "milkyway", "rain", "blossom"] as const;
+  const newer = ["twilight", "afterglow", "mist", "milkyway", "rain", "blossom", "fairylights", "snowflakes"] as const;
   test("each has its own still panel, row colour and moving row pieces", () => {
     const panels = new Set<string>();
     for (const theme of newer) {
@@ -67,5 +67,21 @@ describe("newer themes (2026-11-25)", () => {
     expect(rowSkyHtml("rain", fixed)).toContain("prism-lib-veil");
     expect(rowSkyHtml("rain", fixed)).not.toContain("prism-lib-drop");
     expect(rowSkyHtml("rain", fixed)).toContain("prism-lib-wdrop");
+  });
+});
+
+describe("winter themes (2026-11-30)", () => {
+  test("fairy lights' row has a wire with bulbs", () => {
+    expect(rowSkyHtml("fairylights", fixed)).toContain("prism-lib-wire");
+    const row = rowSkyHtml("fairylights", fixed);
+    const colours = [...row.matchAll(/prism-lib-bulb[^"]*" style="[^"]*background:(#[0-9a-f]+)/g)].map((m) => m[1]);
+    expect(colours.length).toBeGreaterThanOrEqual(12);
+    for (let i = 1; i < colours.length; i++) expect(colours[i]).not.toBe(colours[i - 1]);
+  });
+  test("frosted snowflakes' row has icy glows and little snowflakes falling and turning", () => {
+    const row = rowSkyHtml("snowflakes", fixed);
+    expect(row.match(/prism-lib-flakefall"/g)).toHaveLength(6); // falling ...
+    expect(row.match(/prism-lib-flake"/g)).toHaveLength(6); // ... and turning
+    expect(row).toContain("prism-lib-veil");
   });
 });

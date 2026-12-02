@@ -488,7 +488,7 @@ const CSS = `
    rounded corners (overflow + border-radius didn't clip them) and made the
    edge look ragged. clip-path clips them too, and the rim is drawn ON TOP
    of the sky (::after), so it's one even line all the way round. */
-.prism-theme-strip { position: relative; height: 72px; border-radius: 12px; overflow: hidden; clip-path: inset(0 round 12px); isolation: isolate; background: #121212; display: flex; align-items: center; justify-content: center; }
+.prism-theme-strip { position: relative; height: 110px; border-radius: 12px; overflow: hidden; clip-path: inset(0 round 12px); isolation: isolate; background: #121212; display: flex; align-items: center; justify-content: center; }
 .prism-theme-strip::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15); pointer-events: none; }
 .prism-theme-strip-none { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
 

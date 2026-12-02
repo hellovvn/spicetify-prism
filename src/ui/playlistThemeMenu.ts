@@ -34,6 +34,8 @@ const SWATCH: Record<PlaylistThemeId, string[]> = {
   mist: ["#f0a8c4", "#4a4282", "#9fd8e6"],
   blossom: ["#ffd0e2", "#7a4069", "#3a2049"],
   rain: ["#ffd59e", "#2d2552", "#141a2e"],
+  fairylights: ["#ffd59e", "#2e1f4a", "#f6a6c8"],
+  snowflakes: ["#e4ecff", "#1a2050", "#9fc4ff"],
 };
 
 // A 16px rounded swatch. Spicetify draws a full <svg> text as the item's icon.

@@ -75,6 +75,18 @@ const BASE_CSS = `
 @keyframes prism-lib-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(14px, 70px) rotate(300deg); opacity: 0; } }
 .prism-lib-ripple { top: 50%; margin-top: -25px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.55); opacity: 0; animation: prism-lib-ripple var(--d) var(--l) cubic-bezier(0.15, 0.6, 0.35, 1) infinite; }
 @keyframes prism-lib-ripple { 0% { transform: scale(0.1); opacity: 0; } 4% { opacity: 0.8; } 40% { transform: scale(1); opacity: 0; } 100% { opacity: 0; } }
+/* Frosted snowflakes' row: little frosted snowflakes falling through the row, turning as they go. */
+.prism-lib-flakefall { animation: prism-lib-flakefall var(--d) var(--l) linear infinite; }
+@keyframes prism-lib-flakefall { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(96px); opacity: 0; } }
+.prism-lib-flake { position: absolute; inset: 0; animation: prism-lib-flakespin var(--d) linear infinite; }
+.prism-lib-flake > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+@keyframes prism-lib-flakespin { to { transform: rotate(360deg); } }
+/* Fairy lights' row: a dipping wire with twinkling bulbs. */
+.prism-lib-wire { left: 0; right: 0; top: calc(50% - 15px); height: 26px; }
+.prism-lib-wire > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.prism-lib-bulb { width: 5px; height: 7px; margin-left: -2.5px; transform-origin: 50% 0; border-radius: 45% 45% 50% 50% / 40% 40% 60% 60%; border-top: 1.5px solid #3a2f55; }
+.prism-lib-bulb.is-twinkling { animation: prism-lib-bulb var(--d) var(--l) ease-in-out infinite; }
+@keyframes prism-lib-bulb { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 /* Window rain's drops on the glass (look "D1") and the one that slides. */
 .prism-lib-wdrop {
   background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.9) 0 12%, transparent 20%), radial-gradient(circle at 50% 65%, rgba(225, 230, 255, 0.38), rgba(190, 200, 245, 0.1) 55%, rgba(14, 16, 38, 0.4) 100%);

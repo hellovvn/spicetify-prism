@@ -551,9 +551,9 @@ function curtainHtml(baseY: number, amplitude: number, phase: number, topColour:
 // The mockups were 680 x 500 px; a real playlist page is often 3-5 times
 // that. `scale` (1 to 4) multiplies the counts so a big window isn't sparse,
 // and `width` sizes the nebula clouds like in the mockup.
-function skyHtml(theme: PlaylistThemeId, width: number, scale: number): { background: string; html: string } {
+function skyHtml(theme: PlaylistThemeId, width: number, scale: number, height: number): { background: string; html: string } {
   const n = (count: number) => Math.round(count * scale);
-  if (isNewSkyTheme(theme)) return newSkyHtml(theme, width, scale);
+  if (isNewSkyTheme(theme)) return newSkyHtml(theme, width, scale, height);
   if (theme === "aurora") {
     return {
       background: "linear-gradient(180deg, #0f0d28, #171338 50%, #1b1335)",
@@ -602,8 +602,9 @@ const bandHeight = (main: Element) => Math.round(Math.min(560, Math.max(320, mai
 // Blossom canopy's branches, bunches and petal sizes are laid out for the
 // width the sky was built at; after the window is resized by more than 10%
 // they look squashed or stretched, so that sky is rebuilt (2026-11-28,
-// developer's report). Other skies are spread in % and don't need it.
-const RESIZE_REBUILD_THEMES = new Set<string>(["blossom"]);
+// developer's report). Fairy lights' strings and Frosted snowflakes'
+// columns too (sized in px). Others are spread in %.
+const RESIZE_REBUILD_THEMES = new Set<string>(["blossom", "fairylights", "snowflakes"]);
 function skyTooStretched(sky: HTMLElement, main: Element): boolean {
   if (!RESIZE_REBUILD_THEMES.has(sky.dataset.theme ?? "")) return false;
   const built = Number(sky.dataset.width);
@@ -621,7 +622,7 @@ export function buildSky(theme: PlaylistThemeId, main: Element, band: boolean): 
   sky.dataset.width = String(Math.round(width));
   const height = band ? bandHeight(main) : main.getBoundingClientRect().height;
   const scale = Math.min(4, Math.max(1, (width * height) / (680 * 500)));
-  const { background, html } = skyHtml(theme, Math.max(680, width), scale);
+  const { background, html } = skyHtml(theme, Math.max(680, width), scale, height);
   sky.style.background = background;
   sky.innerHTML = html;
   // Each sparkle star moves to a new random spot after it fades out.
