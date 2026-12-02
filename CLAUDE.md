@@ -144,7 +144,8 @@ open-source project) and won't ask users to, so ALL of Last.fm was removed in ON
 - `src/app.tsx` (page entry), `src/ui/PrismPage.tsx` (the page), `src/extensions/prism.tsx`
   (always-on), `src/nav.ts` (page requests), `src/flow.ts` (load seed / scan / create)
 - `src/musicbrainz/`: genre lookup (MusicBrainz + ListenBrainz); `src/scan/`: scan, limits, caches
-- `src/tags/`: cleanup and normalization (pure, unit-tested)
+- `src/tags/`: cleanup and normalization (pure, unit-tested). How the filters work and how to
+  re-check them (new tag source): `docs/tag-filters.md`; list health checks in tests/tagLists.test.ts
 - `src/scoring/`: match scoring (pure, unit-tested)
 - `src/spotify/`: read helpers and the single write module
 - `src/ui/`: React components (chips, playlist picker, preview)

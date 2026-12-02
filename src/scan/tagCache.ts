@@ -14,6 +14,7 @@
 //    looked up again.
 
 import type { SourcedTag } from "../tags/combineTags";
+import { renameSynonyms } from "../tags/cleanTags";
 
 // History: 2 = title-word tags dropped + spelling/plural variants merged.
 //          3 = MusicBrainz/ListenBrainz instead of Last.fm (2026-12-01): every
@@ -58,7 +59,8 @@ export class TagCache {
   get(uri: string, now: number): CachedTags | null {
     const entry = this.entries.get(uri);
     if (!entry || !isFresh(entry, now)) return null;
-    return { tags: entry.tags, matchedTitle: entry.matchedTitle };
+    // Synonyms added after the entry was saved (e.g. "rain" -> "rainy") apply too.
+    return { tags: renameSynonyms(entry.tags), matchedTitle: entry.matchedTitle };
   }
 
   set(uri: string, value: CachedTags, now: number): void {

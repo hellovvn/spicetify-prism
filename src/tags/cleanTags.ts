@@ -10,7 +10,7 @@
 // listen" = 100) squashing real tags like "sad" down to 4.
 
 import type { RawTag } from "./rawTag";
-import { isKnownTag } from "./knownTags";
+import { canonicalTagName, isKnownTag } from "./knownTags";
 
 // A cleaned tag. weight is relative: the song's strongest real tag is 1.0.
 export interface CleanTag {
@@ -30,7 +30,7 @@ export interface CleanOptions {
 }
 
 // Whole tags that mean the same thing, after normalizing. Left side -> right side.
-const TAG_SYNONYMS: Record<string, string> = {
+export const TAG_SYNONYMS: Record<string, string> = {
   "female vocalists": "female vocalist",
   "male vocalists": "male vocalist",
   "rhythm and blues": "r&b",
@@ -39,6 +39,31 @@ const TAG_SYNONYMS: Record<string, string> = {
   "chill out": "chill",
   chillout: "chill",
   "doo wop": "doowop",
+  // Same meaning, different word: without these a "melancholy" song and a
+  // "melancholic" one wouldn't match at all (scoring compares exact names).
+  "alt r&b": "alternative r&b",
+  melancholy: "melancholic",
+  nostalgia: "nostalgic",
+  anger: "angry",
+  relax: "relaxing",
+  rain: "rainy",
+  sex: "sexy",
+  nocturnal: "night",
+  // Short or other spellings of genres. MusicBrainz lists only one spelling,
+  // so without these the tag wasn't recognised and was thrown away.
+  dnb: "drum and bass",
+  "drum & bass": "drum and bass",
+  "drum n bass": "drum and bass",
+  "rock n roll": "rock and roll",
+  "rock & roll": "rock and roll",
+  "rock 'n' roll": "rock and roll",
+  "rhythm & blues": "r&b",
+  "alt rock": "alternative rock",
+  "alt pop": "alternative pop",
+  "alt country": "alternative country",
+  ukg: "uk garage",
+  "electronic dance music": "edm",
+  retrowave: "synthwave",
 };
 
 // Single WORDS that should be replaced inside any tag, so that
@@ -49,7 +74,7 @@ const WORD_SYNONYMS: Record<string, string> = {
 };
 
 // Tags that say nothing about how a song sounds or feels.
-const JUNK_TAGS = new Set([
+export const JUNK_TAGS = new Set([
   "seen live",
   "favorite",
   "favorites",
@@ -86,7 +111,7 @@ const JUNK_TAGS = new Set([
 ]);
 
 // Nationalities and countries describe where the artist is from, not the vibe of a song.
-const NATIONALITIES = new Set([
+export const NATIONALITIES = new Set([
   "american",
   "british",
   "english",
@@ -162,9 +187,10 @@ const NATIONALITIES = new Set([
 //   ^best of         "best of 2011", "best of the decade"
 //   ^(my )?top \d+   "top 10", "my top 100"
 //   stars?$          "5 stars", "4 of 5 stars"
-const JUNK_PATTERNS = [/^\d{4}$/, /^best of\b/, /^(my )?top \d+/, /\bstars?$/];
+export const JUNK_PATTERNS = [/^\d{4}$/, /^best of\b/, /^(my )?top \d+/, /\bstars?$/];
 
-// Lowercase, turn "-" and "_" into spaces, squeeze spaces, apply word synonyms.
+// Lowercase, turn "-" and "_" into spaces, squeeze spaces, apply synonyms,
+// then use the allowlist's spelling (canonicalTagName in knownTags.ts).
 // Exported because the artist-name check and tests use the same rules.
 export function normalizeTagName(name: string): string {
   const basic = name
@@ -174,7 +200,22 @@ export function normalizeTagName(name: string): string {
     .trim();
   const words = basic.split(" ").map((word) => WORD_SYNONYMS[word] ?? word);
   const joined = words.join(" ");
-  return TAG_SYNONYMS[joined] ?? joined;
+  // Then one spelling per tag: "synthpop" -> "synth pop" (MusicBrainz's "synth-pop").
+  return canonicalTagName(TAG_SYNONYMS[joined] ?? joined);
+}
+
+// Applies today's synonyms to tags saved EARLIER (the tag cache), so a song
+// cached as "melancholy" still matches one tagged "melancholic". If two names
+// become the same, the stronger one is kept. Names already up to date are
+// returned unchanged.
+export function renameSynonyms<T extends { name: string; weight: number }>(tags: T[]): T[] {
+  const byName = new Map<string, T>();
+  for (const tag of tags) {
+    const name = normalizeTagName(tag.name);
+    const existing = byName.get(name);
+    if (!existing || tag.weight > existing.weight) byName.set(name, name === tag.name ? tag : { ...tag, name });
+  }
+  return [...byName.values()];
 }
 
 // ----- Spelling and plural variants -----
@@ -183,7 +224,8 @@ export function normalizeTagName(name: string): string {
 //   colours -> colour -> color,   colors -> color
 // It's ONLY used for comparing; the tag keeps a real spelling for display.
 // Words ending in "s" that aren't plurals keep their s ("blues" is a genre, not many "blue").
-const NOT_PLURAL = new Set(["blues", "bass", "chorus", "lyrics", "news", "jazz", "yes", "this", "is", "us"]);
+// "afrobeats" is its own genre (2010s West African pop), not many "afrobeat".
+const NOT_PLURAL = new Set(["blues", "bass", "chorus", "lyrics", "news", "jazz", "yes", "this", "is", "us", "afrobeats"]);
 
 export function baseForm(word: string): string {
   let w = word.toLowerCase();
@@ -212,9 +254,9 @@ function isRegionalGenre(name: string): boolean {
 // so it shows up in a "colours" playlist). That says nothing about the vibe.
 // BUT some title words ARE the vibe: a song called "Sad Girl" tagged "sad"
 // really is sad. So mood/genre words are kept even when they're in the title.
-const VIBE_WORDS = new Set([
-  "love", "sad", "happy", "dark", "chill", "sexy", "sex", "night", "summer", "rain", "party", "dance",
-  "romantic", "angry", "lonely", "heartbreak", "dream", "dreamy", "slow", "soft", "broken", "sleep",
+export const VIBE_WORDS = new Set([
+  "love", "sad", "happy", "dark", "chill", "sexy", "night", "summer", "rainy", "party", "dance",
+  "romantic", "angry", "lonely", "heartbreak", "dreamy", "soft", "sleep",
   "blues", "jazz", "soul", "rock", "pop", "rap", "disco", "country", "funk", "house", "trap", "gospel",
   // Sound words: "Acoustic Love" tagged "acoustic" really is acoustic.
   "acoustic", "piano", "instrumental", "orchestral", "lofi", "ballad",

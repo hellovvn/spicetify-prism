@@ -14,30 +14,31 @@
 
 import { MUSICBRAINZ_GENRES } from "./musicbrainzGenres";
 
-// Genres people tag on Last.fm all the time that aren't on the MusicBrainz list.
-const EXTRA_GENRES = [
-  "alternative", "indie", "indie r&b", "alt r&b", "rap", "underground rap", "cloud rap", "emo rap", "sad rap",
-  "r&b soul", "slow jams", "lofi hip hop", "chillhop", "chillwave", "cottagecore", "dark academia",
-  "soundtrack", "acoustic", "instrumental", "singer songwriter", "ballad", "piano", "covers", "kpop", "jpop",
-  "cpop", "latin", "reggaeton", "afrobeats", "amapiano", "edm", "bedroom r&b", "dark r&b", "pop rap",
-  "neo soul", "uk r&b", "nu jazz", "jazz rap", "pop punk", "post hardcore", "midwest emo", "hyperpop",
-  "phonk", "drill", "hardstyle", "nightcore", "slowed", "sped up",
+// Genres people tag all the time that aren't on the MusicBrainz list. Anything
+// MusicBrainz already lists (kpop, edm, pop punk...) is NOT repeated here.
+export const EXTRA_GENRES = [
+  "alternative", "indie", "indie r&b", "rap", "underground rap", "sad rap", "slow jams", "chillhop",
+  "cottagecore", "dark academia", "soundtrack", "acoustic", "piano", "covers", "bedroom r&b", "dark r&b",
+  "uk r&b", "slowed", "sped up", "oldies",
   // Voice descriptors: not genres, but they say how a song sounds and help matching.
-  "female vocalist", "female vocalists", "male vocalist", "male vocalists",
+  // (Plurals like "female vocalists" are merged into these by normalizeTagName.)
+  "female vocalist", "male vocalist",
   // A live recording (also comes from "(Live)" in a song's title).
   "live",
 ];
 
 // Mood and vibe words: they describe how a song FEELS, and Prism matches on
-// them as well as on genres. (The lyrics-mood names are included.)
-const MOOD_TAGS = [
-  "chill", "chillout", "mellow", "calm", "relax", "relaxing", "sleep", "study",
-  "sad", "melancholic", "melancholy", "depressing", "emotional", "heartbreak", "breakup", "lonely", "longing",
-  "love", "love songs", "romantic", "sexy", "sex", "sensual", "seductive", "desire", "lust",
-  "happy", "upbeat", "uplifting", "feel good", "hopeful", "energetic", "party", "dance", "summer", "sunny",
-  "dark", "moody", "brooding", "haunting", "eerie", "angry", "aggressive", "anger", "numb",
-  "dreamy", "ethereal", "atmospheric", "ambient", "night", "late night", "nocturnal", "rainy", "rain",
-  "nostalgic", "nostalgia", "bittersweet", "soft", "smooth", "groovy", "sultry", "intimate", "epic", "cinematic",
+// them as well as on genres. Words that mean the same ("anger" / "angry") are
+// merged into one by TAG_SYNONYMS in cleanTags.ts, so only the kept form is
+// listed. "dance" and "ambient" are MusicBrainz genres, so they're not here.
+export const MOOD_TAGS = [
+  "chill", "mellow", "calm", "relaxing", "sleep", "study",
+  "sad", "melancholic", "depressing", "emotional", "heartbreak", "breakup", "lonely", "longing",
+  "love", "love songs", "romantic", "sexy", "sensual", "seductive", "desire", "lust",
+  "happy", "upbeat", "uplifting", "feel good", "hopeful", "energetic", "party", "summer", "sunny",
+  "dark", "moody", "brooding", "haunting", "eerie", "angry", "aggressive", "numb",
+  "dreamy", "ethereal", "atmospheric", "night", "late night", "rainy",
+  "nostalgic", "bittersweet", "soft", "smooth", "groovy", "sultry", "intimate", "epic", "cinematic",
 ];
 
 // The comparison key: lowercase, no spaces / "-" / "_".
@@ -45,11 +46,24 @@ export function tagKey(name: string): string {
   return name.toLowerCase().replace(/[\s_-]+/g, "");
 }
 
-const KNOWN = new Set<string>([
-  ...MUSICBRAINZ_GENRES.split("\n").map(tagKey),
-  ...EXTRA_GENRES.map(tagKey),
-  ...MOOD_TAGS.map(tagKey),
-]);
+// Every name on the allowlist, as written (MusicBrainz spelling for genres).
+export const KNOWN_TAG_NAMES: string[] = [...MUSICBRAINZ_GENRES.split("\n").filter(Boolean), ...EXTRA_GENRES, ...MOOD_TAGS];
+
+const KNOWN = new Set<string>(KNOWN_TAG_NAMES.map(tagKey));
+
+// ONE spelling per tag. "synthpop", "synth pop" and "Synth-Pop" are all known,
+// but scoring compares names exactly, so they must become the same name or
+// they'd never match each other. The allowlist's own spelling wins (the first
+// one listed), written the way normalizeTagName writes names: lowercase, "-"
+// and "_" as spaces ("k-pop" -> "k pop").
+const plain = (name: string) => name.toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+const CANONICAL = new Map<string, string>();
+for (const name of KNOWN_TAG_NAMES) if (!CANONICAL.has(tagKey(name))) CANONICAL.set(tagKey(name), plain(name));
+
+// The allowlist's spelling of a tag, or the name unchanged if it isn't listed.
+export function canonicalTagName(name: string): string {
+  return CANONICAL.get(tagKey(name)) ?? name;
+}
 
 // True for a genre or mood word Prism keeps. Give it a NORMALIZED name
 // (normalizeTagName), so synonyms like "rnb" -> "r&b" are already applied.
