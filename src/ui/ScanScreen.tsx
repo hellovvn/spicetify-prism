@@ -1,9 +1,10 @@
 // Scan screen: screen 3 of the Prism flow. Starts the scan as soon as it
 // opens, shows a progress bar, and ends with a summary of what was found.
 //
-// Leaving the page (or Cancel / Back) STOPS the scan: nothing keeps running
-// in the background yet (step 12b changes that). Everything already looked up is saved in the cache, so
-// scanning again later picks up where it stopped.
+// Cancel / Back / Home STOP the scan. Opening another Spotify page does not:
+// Prism's page is kept alive (src/app.tsx), so the scan keeps going. Everything
+// already looked up is saved in the cache, so scanning again later picks up
+// where it stopped.
 
 import React from "react";
 import type { SourceOption } from "../sources/sources";

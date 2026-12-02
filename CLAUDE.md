@@ -181,6 +181,12 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     `src/assets/prism.svg`). DONE: tested by the developer and committed 2026-11-22.
   - 12b: tabs + background jobs: a job store outside React so scans survive navigation; parallel
     scans share the one Last.fm rate limiter.
+    KEEP-ALIVE (2026-12-01, instead of a job store): `src/app.tsx` draws PrismPage ONCE into its own
+    box + React root (module variable) and only moves that box in/out of Spicetify's container, so
+    leaving /prism no longer unmounts anything. Grow, Remix and Merge (KEPT_VIEWS in PrismPage.tsx)
+    keep their screen, picks and running scan; other screens (stats, tone, Add, demos) go back to
+    home when you leave. Grow's "Create" only opens the new playlist if you're still on /prism.
+    Still ONE task at a time (no tabs).
   - 12c: purple "cosmic" theme scoped to the page; translucent spinning diamond while scanning
     (respect reduced motion). DONE early with 12a (committed 2026-11-22): twilight background with
     wavy rainbow light bands + sparkles, glass header/buttons/popup, star-halo scanning diamond.

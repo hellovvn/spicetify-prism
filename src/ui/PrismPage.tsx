@@ -19,8 +19,10 @@
 // src/nav.ts). The page reads it when it opens, and listens for new ones
 // while it's open.
 //
-// For now (12a) there's ONE Prism at a time, and leaving the page ends it.
-// Step 12b adds tabs and scans that keep running while you browse.
+// There's ONE Prism at a time. Since 2026-12-01 the page is KEPT ALIVE while
+// you browse Spotify (src/app.tsx): Grow, Remix and Merge (KEPT_VIEWS) keep
+// their screen, picks and running scan when you open another page, and the
+// Prism icon brings you back to them. Other screens go back to the start page.
 
 import React from "react";
 import { ModeTile } from "./ModeTile";
@@ -88,6 +90,10 @@ type PageAction = { view: View } | { settings: SettingsState };
 // restarts an old Prism. (Module-level variables live as long as Spotify runs.)
 const handledRequests = new Set<string>();
 
+// Screens kept as they are while you browse other Spotify pages: the
+// multi-step tasks. Stats, tone, Add with Prism etc. start over from home.
+const KEPT_VIEWS: View["kind"][] = ["prism", "grow", "organize", "merge"];
+
 let localIds = 0;
 const newId = () => `local-${++localIds}`;
 
@@ -146,6 +152,10 @@ export function PrismPage() {
   const [view, setView] = React.useState<View>(first && "view" in first ? first.view : { kind: "home" });
   const [settings, setSettings] = React.useState<SettingsState | null>(first && "settings" in first ? first.settings : null);
 
+  // The view right now, for the address listener below (set up only once).
+  const viewRef = React.useRef(view);
+  viewRef.current = view;
+
   // Carry out a request: a new screen closes settings; settings open on top.
   const apply = (action: PageAction) => {
     if ("view" in action) {
@@ -164,13 +174,18 @@ export function PrismPage() {
     return History.listen((location: { pathname?: string; search?: string }) => {
       const next = takeRequest(location);
       if (next) apply(next);
+      // Left Prism's page: one-off screens are done, the tasks wait for you.
+      else if (location?.pathname !== PAGE_PATH && !KEPT_VIEWS.includes(viewRef.current.kind)) {
+        apply({ view: { kind: "home" } });
+      }
     });
   }, []);
 
   const goHome = () => apply({ view: { kind: "home" } });
 
-  // Is a scan running right now? (SeedPanel -> ScanScreen tell us.) Leaving
-  // the Prism stops its scan (until step 12b), so "Start page" asks first.
+  // Is a scan running right now? (SeedPanel -> ScanScreen tell us.) Going to
+  // the start page stops the scan, so "Home" asks first. (Opening another
+  // Spotify page does NOT stop it: the page is kept alive, see src/app.tsx.)
   const [scanning, setScanning] = React.useState(false);
   // "Show in the side panel": a still copy ("ghost") of the stats page is
   // laid over the window and shrinks towards the right (styles.ts,
@@ -270,8 +285,10 @@ export function PrismPage() {
           const count = choice.songs.length + seedTrackUris(choice.seed).length;
           Spicetify.showNotification(`Created "${choice.name.trim()}" with ${count} songs`);
           goHome();
-          // Open the new playlist (just navigation, like clicking it in the sidebar).
-          History.push(`/playlist/${playlistUri.split(":")[2]}`);
+          // Open the new playlist (just navigation, like clicking it in the
+          // sidebar), but only if you're still on Prism's page: never pull
+          // you away from a page you went to while it was being made.
+          if (History.location?.pathname === PAGE_PATH) History.push(`/playlist/${playlistUri.split(":")[2]}`);
         }}
       />
     );
