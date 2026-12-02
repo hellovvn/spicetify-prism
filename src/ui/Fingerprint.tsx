@@ -17,6 +17,7 @@ import React from "react";
 import type { ChartRow } from "../stats/playlistStats";
 import { tagColour } from "./tagLabels";
 import { bubbleSpots, SPOTS } from "./bubbleSpots";
+import { TipWrap } from "./TipWrap";
 
 // How long a popped bubble stays gone, and how long the pop itself takes.
 export const RETURN_AFTER_MS = 3000;
@@ -71,6 +72,7 @@ export function Fingerprint({
 
   const shown = rows.slice(0, SPOTS.length);
   const spots = bubbleSpots(shown.map((row) => row.share));
+
   const bubbles = shown.map((row, i) => {
     const { x, y, r } = spots[i];
     const colour = colourOf(row.name);
@@ -79,6 +81,8 @@ export function Fingerprint({
     return (
       // Outer group: the gentle float. Inner group: pop / return animations.
       <g key={row.name} className="prism-bubble" style={{ animationDelay: `${-i * 0.7}s` }}>
+        {/* Hover text in Prism's tooltip look (not a native <title>). */}
+        <TipWrap text={`${row.name}: ${row.count} songs (click to pop)`}>
         <g
           className={`prism-bubble-body is-${state}`}
           role="button"
@@ -87,7 +91,6 @@ export function Fingerprint({
           onClick={() => pop(row.name)}
           onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), pop(row.name))}
         >
-          <title>{`${row.name}: ${row.count} songs (click to pop)`}</title>
           <defs>
             {/* The body: see-through in the middle, the full genre colour at the edge. */}
             <radialGradient id={id} cx="45%" cy="40%" r="65%">
@@ -116,6 +119,7 @@ export function Fingerprint({
             <ellipse cx={x + r * 0.36} cy={y + r * 0.56} rx={r * 0.2} ry={r * 0.12} fill={`url(#${id}-shine)`} opacity={0.6} />
           </g>
         </g>
+        </TipWrap>
         {/* The droplet spray: while popping/gone, droplets appear around the
             bubble's edge, fly out and fall (animation in styles.ts, which
             plays once and ends invisible). */}

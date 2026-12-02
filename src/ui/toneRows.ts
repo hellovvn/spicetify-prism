@@ -24,6 +24,7 @@ import { openTonePopup } from "./tonePopup";
 import { moodColour, tagColour } from "./tagLabels";
 import { playlistUriFromPath, ringSvg, stripStatus } from "./toneView";
 import { PRISM_STAR_CSS, PRISM_STAR_HTML } from "./prismStar";
+import { setPrismTip } from "./prismTip";
 
 const STYLE_ID = "prism-tone-rows";
 const STRIP_ATTR = "data-prism-tone-strip";
@@ -244,7 +245,7 @@ export function startToneRows(): void {
       if (ring.dataset.uri !== songUri || ring.dataset.key !== scores!.key) {
         const text = describeMatch(tone, scored.match, scored.bpm);
         ring.innerHTML = ringSvg(scored.match.score, scored.match.partial);
-        ring.title = text;
+        setPrismTip(ring, text);
         ring.setAttribute("aria-label", text);
         ring.dataset.uri = songUri!;
         ring.dataset.key = scores!.key;

@@ -17,6 +17,7 @@
 import { loadLyricsLayoutSetting, saveLyricsLayoutSetting } from "../storage";
 import { lyricsSkyTheme } from "./lyricsTheme";
 import { buildSky } from "./playlistTheme";
+import { setPrismTip } from "./prismTip";
 
 export type LyricsLayout = "split" | "full";
 
@@ -225,7 +226,7 @@ function syncSwitch(view: Element | null, show: boolean): void {
       const button = document.createElement("button");
       button.type = "button";
       button.innerHTML = ICONS[value];
-      button.title = LABELS[value];
+      setPrismTip(button, LABELS[value]);
       button.setAttribute("aria-label", LABELS[value]);
       button.dataset.layout = value;
       button.addEventListener("click", () => {
