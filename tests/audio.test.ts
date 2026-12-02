@@ -8,7 +8,7 @@ import fixtures from "./fixtures/audio-attributes.json";
 describe("parseAudioAttributes on real Spotify data (fixtures)", () => {
   const expected: Record<string, string> = {
     Often: "133 BPM, G minor (6A)",
-    "Couldn’t Make It Any Harder": "76 BPM, E major (12B)",
+    "Couldn’t Make It Any Harder": "97 BPM, E major (12B)", // Spotify changed it from 76 on 2026-12-02
     "WHERE IS MY HUSBAND!": "116 BPM, A# minor (3A)",
     "Marvins Room": "84 BPM, A minor (8A)",
     "(a podcast episode)": "no BPM/key",

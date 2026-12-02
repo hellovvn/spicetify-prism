@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "vitest";
 import { MUSICBRAINZ_GENRES } from "../src/tags/musicbrainzGenres";
-import { cleanTags, normalizeTagName } from "../src/tags/cleanTags";
+import { cleanTags, normalizeTagName, renameSynonyms } from "../src/tags/cleanTags";
 import fixtures from "./fixtures/lastfm-tags.json";
 
 // Helper: just the tag names, in order (easier to read in test failures).
@@ -18,7 +18,7 @@ const names = (tags: { name: string }[]) => tags.map((tag) => tag.name);
 describe("cleanTags on real Last.fm data (fixtures)", () => {
   // Expected cleaned tag names for each recorded song, strongest first.
   const expected: Record<string, string[]> = {
-    Often: ["sexy", "r&b", "love", "dark", "sex"],
+    Often: ["sexy", "r&b", "love", "dark"], // "sex" is merged into "sexy"
     RESCUER: [],
     "Couldn’t Make It Any Harder": ["female vocalist", "ballad", "singer songwriter", "pop", "sad"],
     "Snooze (Acoustic) (feat. Justin Bieber)": [],
@@ -54,6 +54,22 @@ describe("normalizeTagName", () => {
     ["female vocalists", "female vocalist"],
     ["Chill-Out", "chill"],
     ["late_night", "late night"],
+    ["Melancholy", "melancholic"],
+    ["nostalgia", "nostalgic"],
+    ["anger", "angry"],
+    ["relax", "relaxing"],
+    ["rain", "rainy"],
+    ["sex", "sexy"],
+    ["alt rnb", "alternative r&b"],
+    ["nocturnal", "night"],
+    ["DnB", "drum and bass"],
+    ["Drum & Bass", "drum and bass"],
+    ["rock 'n' roll", "rock and roll"],
+    ["Rhythm & Blues", "r&b"],
+    ["alt-rock", "alternative rock"],
+    ["alt-country", "alternative country"],
+    ["UKG", "uk garage"],
+    ["retrowave", "synthwave"],
   ])("%s -> %s", (input, output) => {
     expect(normalizeTagName(input)).toBe(output);
   });
@@ -251,5 +267,39 @@ describe("cleanTags rules", () => {
       { name: "rock", count: Number.NaN },
     ]);
     expect(names(result)).toEqual(["pop"]);
+  });
+});
+
+describe("synonyms", () => {
+  test("cleanTags merges words that mean the same, keeping the stronger", () => {
+    const tags = cleanTags([
+      { name: "melancholy", count: 100 },
+      { name: "melancholic", count: 40 },
+      { name: "rain", count: 30 },
+    ]);
+    expect(tags.map((t) => t.name)).toEqual(["melancholic", "rainy"]);
+    expect(tags[0].weight).toBe(1);
+  });
+  test("other spellings of a genre are kept, not thrown away", () => {
+    const tags = cleanTags([
+      { name: "dnb", count: 100 },
+      { name: "Rock n Roll", count: 80 },
+      { name: "alt rock", count: 60 },
+      { name: "oldies", count: 40 },
+    ]);
+    expect(tags.map((t) => t.name)).toEqual(["drum and bass", "rock and roll", "alternative rock", "oldies"]);
+  });
+  test("renameSynonyms updates old cached names and merges clashes", () => {
+    const renamed = renameSynonyms([
+      { name: "sex", weight: 0.4 },
+      { name: "sexy", weight: 0.9 },
+      { name: "nostalgia", weight: 1 },
+      { name: "pop", weight: 0.5 },
+    ]);
+    expect(renamed).toEqual([
+      { name: "sexy", weight: 0.9 },
+      { name: "nostalgic", weight: 1 },
+      { name: "pop", weight: 0.5 },
+    ]);
   });
 });

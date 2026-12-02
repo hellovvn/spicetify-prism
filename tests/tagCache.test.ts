@@ -72,4 +72,9 @@ describe("TagCache", () => {
     expect(cache.size).toBe(1);
     expect(cache.get("good", NOW)).toEqual(value);
   });
+  test("old cached names get today's synonyms", () => {
+    const cache = new TagCache();
+    cache.set("spotify:track:a", { tags: [{ name: "melancholy", weight: 1, source: "track" }], matchedTitle: "A" }, 0);
+    expect(cache.get("spotify:track:a", 0)?.tags.map((t) => t.name)).toEqual(["melancholic"]);
+  });
 });
