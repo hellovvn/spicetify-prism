@@ -7,7 +7,7 @@ import {
   recordFeatures,
   THEMES,
 } from "../relay/src/features";
-import type { UsageKV } from "../relay/src/usage";
+import { countUser, readUsage, type UsageKV } from "../relay/src/usage";
 import { PLAYLIST_THEMES } from "../src/theme/playlistTheme";
 
 function fakeKV() {
@@ -71,5 +71,18 @@ describe("relay feature counts", () => {
     }
     const [today] = await readFeatures(kv, day1, 2);
     expect(today).toMatchObject({ day: "2026-11-27", sharing: 2, counts: { merge: 3 } });
+  });
+
+  it("counts a sender as one of the day's users, without counting anyone twice", async () => {
+    const { kv } = fakeKV();
+    const report = { counts: {}, settings: [], theme: "none", version: "0.3.0" };
+    await countUser(kv, "203.0.113.7", day1, "pepper"); // said hello at Spotify start
+    await recordFeatures(kv, report, "203.0.113.7", day1, "pepper");
+    await recordFeatures(kv, report, "198.51.100.1", day1, "pepper"); // Spotify open since yesterday
+    await recordFeatures(kv, report, "198.51.100.1", day1, "pepper");
+    const [users] = await readUsage(kv, day1, 1);
+    const [features] = await readFeatures(kv, day1, 1);
+    expect(users.users).toBe(2);
+    expect(features.sharing).toBe(2);
   });
 });
