@@ -7,9 +7,12 @@
 // only used, hashed with the day and a secret (like usage.ts), to count "people sharing today"
 // once each; that hash expires after 2 days. Switched off = Prism sends nothing at all, so
 // "people who switched it off" is estimated as daily users (usage.ts) minus people sharing.
+// A sender also counts as a daily user: Prism says hello only at Spotify start, but sends
+// these counts once a day (checked hourly), so someone who kept Spotify open past midnight
+// (UTC) would otherwise show as "sharing" without being one of the day's users.
 // This file is shared: Prism imports the lists and checks from here too.
 
-import { usageDay, type UsageKV } from "./usage";
+import { countUser, usageDay, type UsageKV } from "./usage";
 
 /** Things a user DID (counted each time). */
 export const FEATURES = [
@@ -123,7 +126,10 @@ export async function recordFeatures(kv: UsageKV, report: FeatureReport, ip: str
   const day = usageDay(now);
   const seenKey = `fseen:${day}:${await sha256Hex(`${pepper}|features|${day}|${ip}`)}`;
   const newSender = !(await kv.get(seenKey));
-  if (newSender) await kv.put(seenKey, "1", { expirationTtl: SEEN_TTL_SECONDS });
+  if (newSender) {
+    await kv.put(seenKey, "1", { expirationTtl: SEEN_TTL_SECONDS });
+    await countUser(kv, ip, now, pepper); // no-op if their hello already counted them today
+  }
   const key = `features:${day}`;
   const updated = addReport(parseFeatureDay(await kv.get(key)), report, newSender);
   await kv.put(key, JSON.stringify(updated));
