@@ -114,5 +114,5 @@ together (no separate hotfix release).
 1. Genre-less songs score on mood/BPM/key as "partial" in Grow (section 2).
 2. Drop old Last.fm cached tags.
 3. One change and one release (replaced the earlier "hotfix first").
-4. New finds use Spotify related artists only (ListenBrainz related artists can be added later).
+4. New finds use Spotify related artists only (ListenBrainz related artists: dropped 2026-12-02, not needed).
 5. No Deezer (its terms forbid this use); MusicBrainz is the only genre source.

@@ -228,8 +228,8 @@ it. The rules for changing or adding elements are in CLAUDE.md under "UI element
   lavender hover; PINK only for a picked big tile (Remix doors, chosen builder group). Before:
   dark tick; group cards had a pink hover; the chosen builder group was lavender.
 - 2026-11-23: merged with the Remix "two doors" work, which added a round check bubble,
-  door tiles and a pink hover on group cards. These differ from v1 and are marked OPEN until
-  the developer decides. The v1 checkbox class was renamed `.prism-check` -> `.prism-checkbox`
+  door tiles and a pink hover on group cards. These differed from v1; decided
+  the same day in v2 above. The v1 checkbox class was renamed `.prism-check` -> `.prism-checkbox`
   because the bubble already uses `.prism-check`.
 - 2026-11-23: v1 of every element above (UI standardization). Before this, buttons,
   checkboxes, hover, inputs, corners and titles came in several styles.
