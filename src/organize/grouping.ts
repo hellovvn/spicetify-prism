@@ -377,7 +377,7 @@ function tempoWord(summary: GroupSummary): string | null {
 
 // The group's most TYPICAL tag: common in this group, and more common here
 // than across all the songs ("lift"), so every group isn't just named "r&b".
-// "Share" uses each song's tag WEIGHT (how strongly Last.fm applies the tag),
+// "Share" uses each song's tag WEIGHT (how strongly the tag applies),
 // so a group of jazz songs that are also a bit chill is "Jazz", not "Chill".
 function typicalTags(group: SongToGroup[], all: SongToGroup[]): string[] {
   const share = (songs: SongToGroup[], tag: string) =>

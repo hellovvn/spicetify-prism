@@ -1,5 +1,5 @@
 // Grow, step after the seed (2026-11-26, developer's flow): how many NEW FINDS
-// (similar songs from Last.fm that aren't in the library) the new playlist
+// (songs by similar artists, from Spotify, that aren't in the library) the new playlist
 // should get. Off = only songs from your playlists. The next step (your
 // playlists) can be skipped only when this isn't Off.
 //
@@ -27,7 +27,7 @@ export function NewFindsStep({ count, onChoose, onBack, onNext }: NewFindsStepPr
         New finds
       </h2>
       <p style={styles.sub}>
-        Prism can add songs you don't have yet: similar songs from Last.fm that share this vibe's genres. They're
+        Prism can add songs you don't have yet: top songs by artists Spotify says fans of this artist also like, when they share this vibe's genres. They're
         marked as new finds and only go into the new playlist. Up to 50 per playlist.
       </p>
       <div style={styles.countRow}>

@@ -6,20 +6,16 @@
 // src/spotify/write.ts.
 
 import { getPlaylistCover, getPlaylistName, getSources, getSourceTracks, getTrackInfo } from "./spotify/read";
-import { searchTracks } from "./spotify/search";
-import { getArtistTopTracks, getSimilarArtists, getSimilarTracks, LastfmError } from "./lastfm/client";
-import { bestSearchHit, mergeSimilar, pickCandidates, SIMILAR_ASKED, type FoundTrack, type SimilarSong } from "./discover/discover";
+import { artistOverview, mainArtistUri } from "./spotify/artists";
+import { isGenreLookupBusy, musicbrainzArtistTags, musicbrainzLookup } from "./musicbrainz/client";
+import { candidatesFrom, mergeSimilar, pickCandidates, RELATED_ARTISTS, relatedCloseness, type ArtistSongs, type SimilarSong } from "./discover/discover";
 import { tagMatch } from "./scoring/score";
 import { addSongToPlaylist, createMergedPlaylist, createPrismPlaylist, PrismWriteError, type MergeResult } from "./spotify/write";
 import { hasSong, rankPlaylists, type CandidatePlaylist, type FitSong, type PlaylistFit } from "./addto/fitPlaylists";
 import type { TrackInfo } from "./spotify/read";
-import { lastfmFetchers } from "./lastfm/fetchers";
-import { isKeyProblem, keyProblemMessage, noKeyError } from "./lastfm/keyErrors";
 import { LOG_PREFIX } from "./log";
 import { countFeature } from "./usage/countFeature";
-import { ensureLastfmKey } from "./lastfm/sharedKey";
 import {
-  getLastfmKeySource,
   loadMoodCacheText,
   loadPlaylistRecordsText,
   loadTagCacheText,
@@ -50,7 +46,7 @@ import {
   RECORDS_CHANGED_EVENT,
 } from "./stats/playlistStats";
 import { mergeTracks, type ScanTrack } from "./scan/tracks";
-import { scanSongs, shareArtistLookups, tagStatusOf, type ScanProgress, type ScannedSong } from "./scan/scan";
+import { scanSongs, tagStatusOf, type ScanProgress, type ScannedSong } from "./scan/scan";
 import { createRateLimiter, realClock, runPool } from "./scan/limits";
 import { TagCache } from "./scan/tagCache";
 import { MoodCache } from "./scan/moodCache";
@@ -60,7 +56,8 @@ import { getSongTags } from "./tags/getSongTags";
 import { formatAudio, getAudioAttributes } from "./spotify/audio";
 import { playlistExtras, type PlaylistExtras } from "./stats/playlistExtras";
 import type { SourceOption } from "./sources/sources";
-import type { SourcedTag } from "./tags/combineTags";
+import { combineTags, type SourcedTag } from "./tags/combineTags";
+import { cleanTags } from "./tags/cleanTags";
 import { songKey, type RankedSong } from "./scoring/rank";
 import { playlistOrder } from "./scoring/playlistOrder";
 import type { ScanOutcome } from "./ui/ScanScreen";
@@ -68,27 +65,23 @@ import { growScorer, seedExclusions, seedId, seedTrackUris, type PlaylistSeedDat
 import { blendMood, blendTags, typicalSongs } from "./scoring/playlistSeed";
 
 
-// Last.fm asks for about 5 requests per second at most; stay a bit under.
-const LASTFM_REQUESTS_PER_SECOND = 4;
-// Lyrics come from Spotify, not Last.fm: separate, gentle limit.
+// Genre lookups (MusicBrainz + ListenBrainz) wait their turn inside
+// src/musicbrainz/client.ts (about one request per second each).
+// Lyrics come from Spotify: separate, gentle limit.
 // Spotify still limits bursts, see pausingLyricsMood in src/spotify/lyrics.ts.
 const LYRICS_REQUESTS_PER_SECOND = 5;
 
 
-const isRateLimit = (error: unknown) => error instanceof LastfmError && error.code === 29;
 
 // Everything the seed screen needs: song details, tags, BPM/key, lyrics mood.
 // If anything fails, the error goes back to the page, which shows friendlyError().
 export async function loadSeed(uri: string): Promise<SeedData> {
-  const apiKey = await ensureLastfmKey();
-  if (!apiKey) throw noKeyError();
-
   const track = await getTrackInfo(uri);
   console.log(`${LOG_PREFIX} seed song: ${track.name} - ${track.artists.join(", ")}`);
 
   // Promise.all starts all three at once and waits for all of them.
   const [result, audioMap, mood] = await Promise.all([
-    getSongTags(track, lastfmFetchers(apiKey)),
+    seedTags(track),
     getAudioAttributes([uri]),
     seedMood(uri),
   ]);
@@ -96,7 +89,7 @@ export async function loadSeed(uri: string): Promise<SeedData> {
 
   console.log(`${LOG_PREFIX} bpm/key: ${formatAudio(audio)}`);
   console.log(`${LOG_PREFIX} ${formatMood(mood)}`); // the mood only, never the lyrics
-  console.log(`${LOG_PREFIX} matched title: ${result.matchedTitle ?? "(none: no song-level tags)"}`);
+  console.log(`${LOG_PREFIX} matched title: ${result.matchedTitle ?? "(none: not found on MusicBrainz)"}`);
   const tagList = result.tags
     .map((tag) => `${tag.name} (${tag.weight.toFixed(2)}${tag.source === "artist" ? ", via artist" : ""})`)
     .join(", ");
@@ -113,8 +106,6 @@ export async function loadPlaylistSeed(
   onProgress: (progress: ScanProgress) => void,
   shouldStop: () => boolean
 ): Promise<PlaylistSeedData> {
-  const apiKey = await ensureLastfmKey();
-  if (!apiKey) throw noKeyError();
   const [name, cover, tracks] = await Promise.all([
     getPlaylistName(uri).catch(() => null),
     getPlaylistCover(uri).catch(() => null),
@@ -123,7 +114,7 @@ export async function loadPlaylistSeed(
   const songTracks = mergeTracks([tracks.filter((track) => track.uri.startsWith("spotify:track:"))]).tracks;
   if (songTracks.length === 0) throw new Error("This playlist has no songs to grow from.");
   console.log(`${LOG_PREFIX} seed playlist: ${songTracks.length} songs`);
-  const { songs } = await scanTracks(songTracks, apiKey, onProgress, shouldStop);
+  const { songs } = await scanTracks(songTracks, onProgress, shouldStop);
   return {
     kind: "playlist",
     playlist: { uri, name: name ?? "This playlist", cover },
@@ -131,6 +122,18 @@ export async function loadPlaylistSeed(
     tags: blendTags(songs),
     mood: blendMood(songs.map((song) => song.mood)),
   };
+}
+
+// The seed's genre labels: from the tag cache if a scan already looked them
+// up, otherwise from MusicBrainz (and then cached, like a scan would).
+async function seedTags(track: TrackInfo): Promise<{ tags: SourcedTag[]; matchedTitle: string | null }> {
+  const cache = new TagCache(loadTagCacheText());
+  const cached = cache.get(track.uri, Date.now());
+  if (cached) return cached;
+  const result = await getSongTags(track, musicbrainzLookup);
+  cache.set(track.uri, { tags: result.tags, matchedTitle: result.matchedTitle }, Date.now());
+  saveTagCacheText(cache.toJSON(Date.now()));
+  return result;
 }
 
 // The seed's lyrics mood: from the mood cache if a scan already looked it up,
@@ -158,28 +161,23 @@ export async function runScan(
   onProgress: (progress: ScanProgress) => void,
   shouldStop: () => boolean
 ): Promise<ScanOutcome> {
-  const apiKey = await ensureLastfmKey();
-  if (!apiKey) throw noKeyError();
-
   // All playlists at once; each is one fast Spotify request.
   const lists = await Promise.all(sources.map((source) => getSourceTracks(source.uri)));
   const { tracks, duplicates } = mergeTracks(lists);
   console.log(`${LOG_PREFIX} scanning ${tracks.length} songs (${duplicates} duplicates removed)`);
-  const result = await scanTracks(tracks, apiKey, onProgress, shouldStop);
+  const result = await scanTracks(tracks, onProgress, shouldStop);
   return { ...result, duplicates };
 }
 
 // Tags, BPM/key and lyrics mood for these songs (cached songs need no
-// Last.fm request). Shared by every scan: Grow, Remix and playlist tones.
+// genre lookup). Shared by every scan: Grow, Remix and playlist tones.
 async function scanTracks(
   tracks: ScanTrack[],
-  apiKey: string,
   onProgress: (progress: ScanProgress) => void,
   shouldStop: () => boolean
 ) {
   onProgress({ done: 0, total: tracks.length, fromCache: 0, failed: 0 });
 
-  const fetchers = shareArtistLookups(lastfmFetchers(apiKey, createRateLimiter(LASTFM_REQUESTS_PER_SECOND)));
   const cache = new TagCache(loadTagCacheText());
   const moodCache = new MoodCache(loadMoodCacheText());
   const waitForLyrics = createRateLimiter(LYRICS_REQUESTS_PER_SECOND);
@@ -189,12 +187,12 @@ async function scanTracks(
     tracks,
     {
       getAudio: getAudioAttributes,
-      getTags: (song) => getSongTags(song, fetchers),
+      getTags: (song) => getSongTags(song, musicbrainzLookup),
       cache,
       saveCache: () => saveTagCacheText(cache.toJSON(Date.now())),
       clock: realClock,
-      isFatal: isKeyProblem,
-      isRateLimit,
+      isFatal: () => false,
+      isRateLimit: isGenreLookupBusy,
       mood: {
         get: async (uri) => {
           await waitForLyrics();
@@ -218,24 +216,14 @@ async function scanTracks(
 // ----- Playlist tones (src/tone/tone.ts) -----
 // The playlist's songs with their tags, BPM and lyrics mood, for the tone
 // editor and the Tone view. READ-ONLY. Songs scanned before come from the
-// caches at once; the rest are looked up (Last.fm + Spotify) and cached.
-// Without a Last.fm key it only uses what's cached.
+// caches at once; the rest are looked up (MusicBrainz + Spotify) and cached.
 export async function loadToneSongs(
   uri: string,
   onProgress: (progress: ScanProgress) => void = () => {},
   shouldStop: () => boolean = () => false
 ): Promise<ScannedSong[]> {
   const tracks = await getSourceTracks(uri);
-  const apiKey = await ensureLastfmKey();
-  if (apiKey) return (await scanTracks(tracks, apiKey, onProgress, shouldStop)).songs;
-  const now = Date.now();
-  const tagCache = new TagCache(loadTagCacheText());
-  const moodCache = new MoodCache(loadMoodCacheText());
-  const audio = await getAudioAttributes(tracks.map((t) => t.uri)).catch(() => new Map());
-  return tracks.map((track) => {
-    const tags = tagCache.get(track.uri, now)?.tags ?? [];
-    return { ...track, tags, audio: audio.get(track.uri) ?? null, mood: moodCache.get(track.uri, now) ?? null, tagStatus: tagStatusOf(tags) };
-  });
+  return (await scanTracks(tracks, onProgress, shouldStop)).songs;
 }
 
 export function loadTones(): PlaylistTones {
@@ -271,19 +259,32 @@ export function loadToneFit(uri: string): Promise<ToneSummary | null> {
 }
 
 // ----- DISCOVER: new finds (build plan 14e) -----
-// Songs similar to the seed that are NOT in the user's library: Last.fm's
-// similar songs -> keep those that share a kept tag -> find them on Spotify.
-// READ-ONLY. They only ever go into the NEW playlist (createFromPreview).
-// The pure choices (which to look up, matching search results) are in
-// src/discover/discover.ts.
+// Songs that fit the seed but are NOT in the user's library. Since 2026-12-01
+// they come from Spotify: the seed artist's "Fans also like" artists and their
+// top songs (plus the seed artist's own), kept when the ARTIST's MusicBrainz
+// genres share a kept chip. READ-ONLY. They only ever go into the NEW playlist
+// (createFromPreview). The pure choices are in src/discover/discover.ts.
 
 export interface NewFindsProgress {
-  done: number; // similar songs looked up so far
+  done: number; // artists looked up so far
   total: number;
 }
 
 // Answers kept for this session, so Back -> preview again doesn't redo it.
 const newFindsCache = new Map<string, RankedSong[]>();
+// Artist genres for this session (many seeds share related artists).
+const artistTagsCache = new Map<string, Promise<SourcedTag[]>>();
+
+function artistGenres(name: string): Promise<SourcedTag[]> {
+  const key = name.toLowerCase();
+  let pending = artistTagsCache.get(key);
+  if (!pending) {
+    pending = musicbrainzArtistTags(name).then((raw) => combineTags([], cleanTags(raw, { artistNames: [name] })));
+    artistTagsCache.set(key, pending);
+    pending.catch(() => artistTagsCache.delete(key)); // a failure is tried again next time
+  }
+  return pending;
+}
 
 export async function findNewSongs(
   seed: SeedData,
@@ -294,97 +295,84 @@ export async function findNewSongs(
   const cacheKey = `${seedId(seed)}|${kept.map((tag) => tag.name).join(",")}`;
   const cached = newFindsCache.get(cacheKey);
   if (cached) return cached;
-  const apiKey = await ensureLastfmKey();
-  if (!apiKey) throw noKeyError();
-  const wait = createRateLimiter(LASTFM_REQUESTS_PER_SECOND);
   const started = Date.now();
 
-  // 1. Similar songs (or, if Last.fm has none, similar artists' top songs).
-  // A playlist seed asks about its most typical songs (typicalSongs).
+  // 1. The seed artists (a playlist seed: the artists of its most typical songs).
   const askAbout = seed.kind === "song" ? [seed.track] : typicalSongs(seed.songs, kept);
-  const lists: SimilarSong[][] = [];
+  const seedArtists: { uri: string; name: string }[] = [];
   for (const song of askAbout) {
-    await wait();
-    lists.push(await notFoundIsEmpty(getSimilarTracks(song.artists[0] ?? "", song.name, apiKey, SIMILAR_ASKED)));
+    const uri = await mainArtistUri(song.uri).catch(() => null);
+    if (uri && !seedArtists.some((a) => a.uri === uri)) seedArtists.push({ uri, name: song.artists[0] ?? "" });
   }
-  let similar = mergeSimilar(lists);
-  if (similar.length === 0 && askAbout[0]) similar = await similarFromArtists(askAbout[0].artists[0] ?? "", apiKey, wait);
 
-  // 2. Skip the seed (every seed song) and anything already in the library.
-  const library = await libraryIndex();
-  const excluded = seedExclusions(seed);
-  const libraryKeys = new Set([...library.keys, ...excluded.keys]);
-  const candidates = askAbout[0] ? pickCandidates(similar, { seed: askAbout[0], libraryKeys }) : [];
-  onProgress({ done: 0, total: candidates.length });
-
-  // 3. Tags (must share a kept tag, like every Prism song), then Spotify.
-  const fetchers = shareArtistLookups(lastfmFetchers(apiKey, wait));
-  const found = new Map<string, { similar: SimilarSong; track: FoundTrack; tags: SourcedTag[] }>();
+  // 2. Their own top songs and their related artists' top songs (Spotify).
+  const groups: ArtistSongs[] = [];
+  const related: { uri: string; name: string; fansOf: string; match: number }[] = [];
+  const perSeed = Math.max(1, Math.ceil(RELATED_ARTISTS / Math.max(1, seedArtists.length)));
+  for (const artist of seedArtists) {
+    const overview = await artistOverview(artist.uri).catch(() => null);
+    if (!overview) continue;
+    groups.push({ artist: artist.name, tracks: overview.topTracks, match: 1, fansOf: null });
+    const list = overview.related.filter((r) => !seedArtists.some((s) => s.uri === r.uri)).slice(0, perSeed);
+    list.forEach((r, i) => related.push({ ...r, fansOf: artist.name, match: relatedCloseness(i, list.length) }));
+  }
+  const total = related.length;
   let done = 0;
+  onProgress({ done, total });
   await runPool(
-    candidates,
+    related,
     3,
-    async (candidate) => {
-      try {
-        const { tags } = await getSongTags({ name: candidate.name, artists: [candidate.artist] }, fetchers);
-        if (tagMatch(kept, tags).score > 0) {
-          const hit = bestSearchHit(candidate, await searchTracks(`${candidate.name} ${candidate.artist}`));
-          if (hit && !library.uris.has(hit.uri) && !excluded.uris.has(hit.uri) && !found.has(hit.uri)) found.set(hit.uri, { similar: candidate, track: hit, tags });
-        }
-      } catch (error) {
-        if (isKeyProblem(error)) throw error; // the whole search is pointless
-        console.warn(`${LOG_PREFIX} new finds: skipped one song`, error);
-      }
-      onProgress({ done: ++done, total: candidates.length });
+    async (artist) => {
+      const overview = await artistOverview(artist.uri).catch(() => null);
+      if (overview) groups.push({ artist: artist.name, tracks: overview.topTracks, match: artist.match, fansOf: artist.fansOf });
+      onProgress({ done: ++done, total });
     },
     shouldStop
   );
 
-  // 4. BPM/key, then the same score as library songs (lyrics mood unknown).
-  const entries = [...found.values()];
-  const audio = await getAudioAttributes(entries.map((e) => e.track.uri)).catch(() => new Map());
+  // 3. Skip the seed (every seed song) and anything already in the library.
+  const library = await libraryIndex();
+  const excluded = seedExclusions(seed);
+  const libraryKeys = new Set([...library.keys, ...excluded.keys]);
+  const similar = mergeSimilar([candidatesFrom(groups)]).filter((s) => !library.uris.has(s.track.uri) && !excluded.uris.has(s.track.uri));
+  const candidates = askAbout[0] ? pickCandidates(similar, { seed: askAbout[0], libraryKeys }) : [];
+
+  // 4. Genres per ARTIST (MusicBrainz, one request each), then BPM/key, then
+  // the same score as library songs (lyrics mood unknown). Like every Prism
+  // song, a new find must share a kept genre; a seed with no genres can't
+  // check that, so its new finds are rough guesses on tempo and key.
+  const withTags: { song: SimilarSong; tags: SourcedTag[] }[] = [];
+  for (const song of candidates) {
+    if (shouldStop()) break;
+    let tags: SourcedTag[] = [];
+    try {
+      tags = await artistGenres(song.artist);
+    } catch (error) {
+      console.warn(`${LOG_PREFIX} new finds: no genres for one artist`, error);
+    }
+    if (kept.length === 0 || tagMatch(kept, tags).score > 0) withTags.push({ song, tags });
+  }
+  const audio = await getAudioAttributes(withTags.map((e) => e.song.track.uri)).catch(() => new Map());
   const score = growScorer(seed, kept);
-  const songs: RankedSong[] = entries
-    .map(({ similar: s, track, tags }) => {
-      const songAudio = audio.get(track.uri) ?? null;
+  const songs: RankedSong[] = withTags
+    .map(({ song, tags }) => {
+      const songAudio = audio.get(song.track.uri) ?? null;
       return {
-        ...track,
+        ...song.track,
         tags,
         audio: songAudio,
         mood: null,
         tagStatus: tagStatusOf(tags),
         match: score({ tags, audio: songAudio, mood: null }),
-        newFind: { similarity: s.match },
+        newFind: { similarity: song.match, fansOf: song.fansOf },
       };
     })
     .sort((a, b) => b.match.score - a.match.score);
   console.log(
-    `${LOG_PREFIX} new finds: ${similar.length} similar, ${candidates.length} looked up, ${songs.length} found ` +
+    `${LOG_PREFIX} new finds: ${groups.length} artists, ${candidates.length} candidates, ${songs.length} kept ` +
       `in ${Math.round((Date.now() - started) / 1000)} s`
   );
   if (!shouldStop()) newFindsCache.set(cacheKey, songs);
-  return songs;
-}
-
-// Last.fm error 6 ("not found") just means "no similar songs".
-async function notFoundIsEmpty<T>(request: Promise<T[]>): Promise<T[]> {
-  try {
-    return await request;
-  } catch (error) {
-    if (error instanceof LastfmError && error.code === 6) return [];
-    throw error;
-  }
-}
-
-async function similarFromArtists(artist: string, apiKey: string, wait: () => Promise<void>): Promise<SimilarSong[]> {
-  await wait();
-  const artists = await notFoundIsEmpty(getSimilarArtists(artist, apiKey, 10));
-  const songs: SimilarSong[] = [];
-  for (const other of artists) {
-    await wait();
-    const titles = await notFoundIsEmpty(getArtistTopTracks(other.name, apiKey, 3));
-    titles.forEach((name) => songs.push({ name, artist: other.name, match: other.match }));
-  }
   return songs;
 }
 
@@ -527,7 +515,7 @@ export async function mergePlaylists(choice: {
 // were saved have one; for any other playlist, work out an ESTIMATE from songs
 // Prism has scanned before: read the playlist's songs (read-only), look their
 // tags and moods up in the scan caches, and get BPM/key from Spotify.
-// Nothing is sent to Last.fm.
+// No genre lookups (nothing is sent to MusicBrainz).
 export async function loadPlaylistStats(uri: string): Promise<PrismPlaylistRecord> {
   countFeature("stats");
   const saved = parseRecords(loadPlaylistRecordsText())[uri];
@@ -554,11 +542,10 @@ export async function loadPlaylistStats(uri: string): Promise<PrismPlaylistRecor
 // The side panel's stats for ANY playlist (src/ui/panelHost.tsx). A playlist
 // Prism made has a saved record (the panel uses that directly). For any
 // other one: an ESTIMATE from the scan caches straight away, then the songs
-// that aren't cached yet are scanned (Last.fm tags, BPM/key, lyrics mood,
+// that aren't cached yet are scanned (MusicBrainz genres, BPM/key, lyrics mood,
 // all cached for every Prism feature), and the estimate is worked out again
 // as the caches fill. Stops when shouldStop() says so (another page, the
-// "Now playing" tab...); songs done so far stay cached. Without a Last.fm
-// key it only uses what's cached. READ-ONLY: the playlist is never changed.
+// "Now playing" tab...); songs done so far stay cached. READ-ONLY: the playlist is never changed.
 export interface PanelStatsState {
   record: PrismPlaylistRecord;
   scanning: ScanProgress | null; // null = not scanning (done, or nothing to scan)
@@ -598,13 +585,11 @@ export async function loadPanelEstimate(
   };
   let { record, missing } = build();
   onUpdate({ record, scanning: null });
-  const apiKey = await ensureLastfmKey();
-  if (!apiKey || missing.length === 0 || shouldStop()) return;
+  if (missing.length === 0 || shouldStop()) return;
 
   let rebuiltAt = Date.now();
   await scanTracks(
     missing,
-    apiKey,
     (progress) => {
       if (shouldStop()) return;
       if (Date.now() - rebuiltAt > PANEL_REBUILD_MS) {
@@ -648,12 +633,12 @@ export function loadPlaylistExtras(uri: string): Promise<PlaylistExtras> {
 // ----- Add with Prism (src/addto/fitPlaylists.ts) -----
 // The top 5 of the user's playlists for one song. READ-ONLY until the user
 // clicks a playlist (addSongTo). The library side uses the scan CACHES only
-// (nothing sent to Last.fm for it): playlists the user has scanned before are
+// (no genre lookups for it): playlists the user has scanned before are
 // judged, others need a scan first. The song itself is looked up if needed.
 
 export interface SongFits {
   song: TrackInfo;
-  tagged: boolean; // false = Last.fm has no tags for the song, so nothing can be judged
+  tagged: boolean; // false = MusicBrainz has no genres for the song, so nothing can be judged
   fits: PlaylistFit[];
   unjudged: number; // playlists the user can add to but with too few scanned songs
 }
@@ -691,22 +676,11 @@ function loadAddableLibrary(): Promise<CandidatePlaylist[]> {
   return playlists;
 }
 
-// The song's own signals: cached tags if a scan saw it, otherwise Last.fm
-// (when a key is saved; the result is cached like a scan's).
+// The song's own signals: cached tags if a scan saw it, otherwise MusicBrainz
+// (cached like a scan's).
 async function songSignals(uri: string): Promise<{ track: TrackInfo; song: FitSong }> {
   const track = await getTrackInfo(uri);
-  const now = Date.now();
-  const tagCache = new TagCache(loadTagCacheText());
-  let tags = tagCache.get(uri, now)?.tags ?? null;
-  const apiKey = await ensureLastfmKey();
-  // Not cached and no key: say so, instead of "this song has no tags".
-  if (!tags && !apiKey) throw noKeyError();
-  if (!tags && apiKey) {
-    const result = await getSongTags(track, lastfmFetchers(apiKey));
-    tags = result.tags;
-    tagCache.set(uri, { tags: result.tags, matchedTitle: result.matchedTitle }, now);
-    saveTagCacheText(tagCache.toJSON(now));
-  }
+  const { tags } = await seedTags(track);
   const [audioMap, mood] = await Promise.all([getAudioAttributes([uri]).catch(() => new Map()), seedMood(uri)]);
   return { track, song: { uri, name: track.name, artists: track.artists, tags: tags ?? [], audio: audioMap.get(uri) ?? null, mood } };
 }
@@ -733,12 +707,10 @@ export async function addSongTo(playlist: { uri: string; name: string }, song: {
 }
 
 // Turns known errors into messages a user can act on (shown on the page).
-// (Last.fm error 6 "not found" never gets here: getSongTags treats it as "no tags".)
+// ("Song not found" never gets here: getSongTags treats it as "no genres".)
 export function friendlyError(error: unknown): string {
-  const keyMessage = keyProblemMessage(error, getLastfmKeySource());
-  if (keyMessage) return keyMessage;
-  if (isRateLimit(error)) {
-    return "Last.fm rate limit hit: wait a minute and try again.";
+  if (isGenreLookupBusy(error)) {
+    return "MusicBrainz (where Prism gets genres) is busy right now: wait a minute and try again.";
   }
   if (error instanceof PrismWriteError) return error.message; // already written for the user
   return "Something went wrong. Details are in the console.";

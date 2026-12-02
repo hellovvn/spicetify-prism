@@ -16,15 +16,14 @@
 // The header icon needs no code: Spicetify adds it for every custom app.
 
 import { getTrackInfo } from "../spotify/read";
-import { getTrackTopTags } from "../lastfm/client";
-import { getLastfmKey, getLastfmKeySource } from "../storage";
+import { removeOldLastfmKeys } from "../storage";
 import { DEV_TOOLS } from "../buildFlags";
 import { cleanTags } from "../tags/cleanTags";
 import { titleVariants } from "../tags/titleVariants";
 import { getSongTags } from "../tags/getSongTags";
 import { getAudioAttributes } from "../spotify/audio";
 import { getLyricsMood } from "../spotify/lyrics";
-import { lastfmFetchers } from "../lastfm/fetchers";
+import { musicbrainzLookup } from "../musicbrainz/client";
 import { LOG_PREFIX } from "../log";
 import { isPlaylistUri, openPage } from "../nav";
 import { injectHeaderIconStyles } from "../ui/headerIcon";
@@ -41,7 +40,7 @@ import { findPlaylistsForSong, loadTones } from "../flow";
 import { injectStyles } from "../ui/styles";
 import { addWithPrismState, startAddWithPrism } from "../ui/addWithPrism";
 import { startPlaylistThemeMenu } from "../ui/playlistThemeMenu";
-import { refreshSharedLastfmKey } from "../lastfm/sharedKey";
+import { sayHello } from "../usage/hello";
 import { startUsageSharing } from "../usage/featureStats";
 
 async function main() {
@@ -53,7 +52,8 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  void refreshSharedLastfmKey(); // Prism's shared Last.fm key (for users without their own), once per start
+  sayHello(); // the anonymous daily user count, once per start (src/usage/hello.ts)
+  removeOldLastfmKeys(); // Last.fm keys from before 2026-12-01 aren't used any more
   startUsageSharing(); // anonymous daily feature counts (Settings > Feedback switch, on by default)
   injectHeaderIconStyles(); // hover spin + sparkle on the header diamond
   startLyricsTheme(); // twilight lyrics views + bars kept (Settings switch, on by default)
@@ -186,17 +186,10 @@ function exposeDebugHook() {
       (await getAudioAttributes(uris)).forEach((audio, uri) => (plain[uri] = audio));
       return plain;
     },
-    hasLastfmKey: () => getLastfmKey() !== null,
-    // Whose key is in use ("own" / "prism" / null); never the key itself.
-    lastfmKeySource: () => getLastfmKeySource(),
     // Lyrics MOOD profile for one song (the lyrics themselves never leave the extension).
     getLyricsMood,
-    // Uses the saved key internally so the caller never sees it.
-    getTrackTopTags: (artist: string, track: string) => {
-      const key = getLastfmKey();
-      if (!key) throw new Error("No Last.fm key saved");
-      return getTrackTopTags(artist, track, key);
-    },
+    // One MusicBrainz + ListenBrainz lookup (artist + title), uncleaned.
+    lookUpSongLabels: (artist: string, title: string) => musicbrainzLookup(artist, title),
     // Performance checks: draws a playlist theme's sky in a temporary box over
     // the main view (null removes it). Changes no setting and nothing in Spotify.
     // Optional width/height: a smaller box, e.g. 600 x 72 = Settings' preview strip.
@@ -214,11 +207,7 @@ function exposeDebugHook() {
       return true;
     },
     // The full chain (title retries + artist fallback) for one song.
-    getSongTags: (song: { name: string; artists: string[] }) => {
-      const key = getLastfmKey();
-      if (!key) throw new Error("No Last.fm key saved");
-      return getSongTags(song, lastfmFetchers(key));
-    },
+    getSongTags: (song: { name: string; artists: string[] }) => getSongTags(song, musicbrainzLookup),
   });
 }
 

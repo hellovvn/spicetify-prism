@@ -1,4 +1,5 @@
-// The scan: for every song in the chosen playlists, get its tags (Last.fm),
+// The scan: for every song in the chosen playlists, get its genre labels
+// (MusicBrainz + ListenBrainz, src/musicbrainz/),
 // BPM/key (Spotify) and lyrics mood (Spotify lyrics, step 10).
 // Scoring them against the seed is src/scoring/.
 //
@@ -11,17 +12,16 @@ import type { AudioAttributes } from "../spotify/audio";
 import type { MoodProfile } from "../mood/lyricsMood";
 import type { MoodCache } from "./moodCache";
 import type { SourcedTag } from "../tags/combineTags";
-import type { SongTagsResult, TagFetchers } from "../tags/getSongTags";
-import type { LastfmTag } from "../lastfm/client";
+import type { SongTagsResult } from "../tags/getSongTags";
 import { runPool, type Clock } from "./limits";
 import type { TagCache } from "./tagCache";
 import type { ScanTrack } from "./tracks";
 
 // What we know about a song after scanning:
-//   "song"   it has its own Last.fm tags (best)
+//   "song"   it has its own (or its album's) labels (best)
 //   "artist" only its artist's tags (broader)
 //   "none"   no tags at all (step 8 can still use BPM/key, but weakly)
-//   "error"  the lookup failed (e.g. Last.fm kept timing out)
+//   "error"  the lookup failed (e.g. MusicBrainz stayed busy)
 export type TagStatus = "song" | "artist" | "none" | "error";
 
 export interface ScannedSong extends ScanTrack {
@@ -34,7 +34,7 @@ export interface ScannedSong extends ScanTrack {
 export interface ScanProgress {
   done: number;
   total: number;
-  fromCache: number; // answered from the cache, no Last.fm request needed
+  fromCache: number; // answered from the cache, no genre lookup needed
   failed: number;
 }
 
@@ -89,7 +89,7 @@ export async function scanSongs(
     console.warn("[Prism] BPM/key lookup failed; scanning without it", error);
   }
 
-  // 2. Tags, song by song (slow: Last.fm, rate-limited).
+  // 2. Tags, song by song (slow: about one song per second, rate-limited).
   // `results[i]` stays undefined for songs not reached (Cancel).
   const results: (ScannedSong | undefined)[] = new Array(tracks.length);
   const progress: ScanProgress = { done: 0, total: tracks.length, fromCache: 0, failed: 0 };
@@ -179,27 +179,6 @@ export async function scanSongs(
   const songs = results.filter((song): song is ScannedSong => song !== undefined);
   if (moodFailed > 0) console.log(`[Prism] lyrics mood skipped for ${moodFailed} songs (Spotify limit); next scan retries them`);
   return { songs, cancelled: songs.length < tracks.length, moodFailed };
-}
-
-// Many songs share an artist. This makes each artist's Last.fm lookup happen
-// once per scan; later songs by the same artist reuse the answer.
-// It stores the PROMISE (the pending answer), so even two songs asking at the
-// same moment share one request. A failed lookup is forgotten so it can be retried.
-export function shareArtistLookups(fetchers: TagFetchers): TagFetchers {
-  const byArtist = new Map<string, Promise<LastfmTag[]>>();
-  return {
-    fetchTrackTags: fetchers.fetchTrackTags,
-    fetchArtistTags: (artist) => {
-      const key = artist.toLowerCase();
-      let pending = byArtist.get(key);
-      if (!pending) {
-        pending = fetchers.fetchArtistTags(artist);
-        byArtist.set(key, pending);
-        pending.catch(() => byArtist.delete(key));
-      }
-      return pending;
-    },
-  };
 }
 
 // "About 3 min left": based on how long the songs looked up SO FAR took.

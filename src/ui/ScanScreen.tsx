@@ -179,7 +179,7 @@ export function ScanScreen({ sources, runScan, describeError, onBack, onNext, on
         <p style={styles.slotNote}>
           {stopping
             ? "Stopping..."
-            : "Tags come from Last.fm, a few songs per second. Songs scanned before are remembered, so next time is faster."}
+            : "Genres come from MusicBrainz, about one song per second. Songs scanned before are remembered, so next time is faster."}
         </p>
       </div>
       <div className="prism-actions" style={styles.buttons}>

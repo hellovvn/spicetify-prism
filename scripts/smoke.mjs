@@ -7,7 +7,7 @@
 // (the read-only debug hook in src/app.tsx).
 //
 // READ-ONLY by design: it never creates, changes, or deletes anything in
-// Spotify, and never prints the Last.fm API key.
+// Spotify.
 //
 // Usage:  npm run smoke
 // Output: pass/fail list in the terminal, screenshots in smoke-output/.
@@ -139,8 +139,9 @@ try {
   check("debug hook window.__prism exists", hookFound);
   if (!hookFound) throw new Error("Extension not loaded; stopping.");
 
-  const hasKey = await cdp.evaluate("window.__prism.hasLastfmKey()");
-  check("a Last.fm key is saved", hasKey);
+  // Prism stopped using Last.fm on 2026-12-01; the always-on script deletes old keys at start.
+  const oldKeys = await cdp.evaluate(`["prism:lastfmKey", "prism:sharedLastfmKey"].filter((k) => Spicetify.LocalStorage.get(k) !== null).length`);
+  check("no old Last.fm keys left in storage", oldKeys === 0, oldKeys ? `${oldKeys} left` : "");
 
   console.log("\n[1b] The Prism page (step 12a)");
   // Spicetify adds a header button for every custom app, labelled with its name.
@@ -231,15 +232,17 @@ try {
     check(`${label}: ${expected ? "shown" : "hidden"}`, actual === expected, actual === expected ? "" : `got ${actual}`);
   }
 
-  console.log("\n[3] Song lookup + live Last.fm tags + cleanup (fixture songs)");
+  console.log("\n[3] Song lookup + live MusicBrainz genres + cleanup (fixture songs)");
+  let withGenres = 0;
   for (const song of fixtures.songs) {
     const track = await cdp.evaluate(`window.__prism.getTrackInfo(${JSON.stringify(song.uri)})`);
     check(`Spotify lookup: ${song.title}`, track?.name === song.title, track?.name === song.title ? "" : `got "${track?.name}"`);
     if (!track) continue;
 
-    if (hasKey) {
-      // The full chain, exactly as the extension runs it.
+    {
+      // The full chain, exactly as the extension runs it (MusicBrainz + ListenBrainz, ~1 request/s).
       const result = await cdp.evaluate(`window.__prism.getSongTags(${JSON.stringify(track)})`);
+      if (result.tags.length > 0) withGenres++;
       const tagText = result.tags
         .map((t) => `${t.name} ${t.weight.toFixed(2)}${t.source === "artist" ? "*" : ""}`)
         .join(", ");
@@ -247,14 +250,11 @@ try {
       info(`matched title: ${result.matchedTitle ?? "(none)"}   artist fallback: ${result.usedArtistTags ? "yes" : "no"}`);
       info(`tags (* = via artist): ${tagText || "(none)"}`);
 
-      // Goal of step 4b: songs that had ZERO tags in step 3 should now get some.
-      // (Live Last.fm data can change, so other songs are reported as info only.)
-      if (song.tags.length === 0) {
-        check(`now has tags (had 0 in step 3): ${song.title}`, result.tags.length > 0);
-      }
-      await sleep(300); // be polite to Last.fm's rate limit
+      // Live data changes and MusicBrainz knows about half of all songs, so
+      // single songs are info only; at least one fixture song must get genres.
     }
   }
+  check("MusicBrainz genres found for at least one fixture song", withGenres > 0, `${withGenres} of ${fixtures.songs.length}`);
 
   console.log("\n[4] BPM/key from Spotify (fixture songs)");
   const audioFixtures = JSON.parse(await readFile(new URL("../tests/fixtures/audio-attributes.json", import.meta.url), "utf8"));
@@ -305,8 +305,10 @@ try {
   check("seed panel finishes loading for Often", opened);
   if (opened) {
     const before = await cdp.evaluate(chipStates);
-    check("Often: one chip per tag, all on", before.length === 5 && before.every((s) => s === "true"), JSON.stringify(before));
-    check("counter says 5 of 5", (await cdp.evaluate(keptText)) === "5 of 5 tags on", await cdp.evaluate(keptText));
+    // The tag count comes from live MusicBrainz data, so it isn't fixed (11 on 2026-12-01).
+    const chipCount = before.length;
+    check("Often: one chip per tag, all on", chipCount > 1 && before.every((s) => s === "true"), JSON.stringify(before));
+    check(`counter says ${chipCount} of ${chipCount}`, (await cdp.evaluate(keptText)) === `${chipCount} of ${chipCount} tags on`, await cdp.evaluate(keptText));
     info(`BPM/key line: ${await cdp.evaluate(`${PANEL}.textContent.match(/\\d+ BPM[^)]*\\)/)?.[0]`)}`);
 
     const moodLine = await cdp.evaluate(`${PANEL}.querySelector('[data-prism="seed-mood"]')?.textContent`);
@@ -316,7 +318,7 @@ try {
     await sleep(300);
     const after = await cdp.evaluate(chipStates);
     check("clicking a chip switches it off", after[0] === "false" && after.slice(1).every((s) => s === "true"), JSON.stringify(after));
-    check("counter updates to 4 of 5", (await cdp.evaluate(keptText)) === "4 of 5 tags on", await cdp.evaluate(keptText));
+    check(`counter updates to ${chipCount - 1} of ${chipCount}`, (await cdp.evaluate(keptText)) === `${chipCount - 1} of ${chipCount} tags on`, await cdp.evaluate(keptText));
 
     await cdp.evaluate(`${PANEL}.querySelector('[role="checkbox"]').click()`); // and back on
     await sleep(300);
@@ -458,7 +460,7 @@ try {
   await cdp.evaluate("window.__prism.goHome()");
   await sleep(500);
 
-  console.log("\n[7] Scan (screen 3) - reads playlists + Last.fm only, nothing in Spotify changes");
+  console.log("\n[7] Scan (screen 3) - reads playlists + MusicBrainz only, nothing in Spotify changes");
   const SCAN_STATE = `document.querySelector('[data-prism-state^="scan"]')?.dataset.prismState`;
   const SCAN_TITLE = `document.querySelector('[data-prism-state="scan-done"] div div')?.textContent`;
   const clickButton = (label) =>
@@ -474,7 +476,7 @@ try {
     await cdp.evaluate(`${ROW(SOURCES)}.click()`);
     await sleep(200);
 
-    // First scan: real Last.fm lookups (unless cached by an earlier smoke run).
+    // First scan: real MusicBrainz lookups (unless cached by an earlier smoke run).
     let t0 = Date.now();
     await cdp.evaluate(clickButton("scan"));
     const scanning = await waitFor(`!!document.querySelector('[data-prism-state="scanning"] [role="progressbar"]')`, 5000);
@@ -539,7 +541,8 @@ try {
     await cdp.evaluate(tick("Liked Songs"));
     await sleep(200);
     await cdp.evaluate(clickButton("scan"));
-    if (await waitFor(`!!document.querySelector('[data-prism-state="scan-done"]')`, 180000)) {
+    // Up to 10 min: a FIRST scan of Liked Songs looks genres up at ~1 song/s (MusicBrainz); later runs use the cache.
+    if (await waitFor(`!!document.querySelector('[data-prism-state="scan-done"]')`, 600000)) {
       await cdp.evaluate(clickButton("see matches"));
       const shown = await waitFor(`!!${PREVIEW}`);
       check("Next: see matches opens the preview", shown);
@@ -555,7 +558,8 @@ try {
           `[...${PREVIEW}.querySelectorAll('[data-prism="preview-list"] label')].slice(0, 5).map((r) => r.innerText.replace(/\\s+/g, " "))`
         );
         top.forEach((row) => info(`top: ${row}`));
-        const tip = await cdp.evaluate(`${PREVIEW}.querySelector('[data-prism="preview-list"] label').title`);
+        // Tooltips are Prism's own (tippy, src/ui/prismTip.ts), not the title attribute.
+        const tip = await cdp.evaluate(`(() => { const el = ${PREVIEW}.querySelector('[data-prism="preview-list"] label'); return String(el?._tippy?.props?.content ?? el?.title ?? ""); })()`);
         check("score tooltip includes the lyrics mood", /mood (\d+%|unknown)/.test(tip) && tip.includes("Lyrics mood:"), tip.replace(/\n/g, " / "));
         const createLabel = () => cdp.evaluate(`[...${PREVIEW}.querySelectorAll("button")].find((b) => b.textContent.startsWith("Create")).textContent`);
         const n = (label) => parseInt(label.match(/\((\d+)/)[1]);
@@ -623,7 +627,7 @@ try {
         info(`new finds shown: ${tenNew.n}`);
         await cdp.evaluate(`${PREVIEW}.querySelector('[data-prism="new-find"]')?.scrollIntoView({ block: "center" })`);
         await screenshot("preview-new-finds.png");
-        const newTip = await cdp.evaluate(`${NEW_ROWS}[0]?.title ?? ""`);
+        const newTip = await cdp.evaluate(`String(${NEW_ROWS}[0]?._tippy?.props?.content ?? ${NEW_ROWS}[0]?.title ?? "")`);
         check("new finds: the tooltip says it's not in your library", newTip.includes("not in your library"), newTip.split(String.fromCharCode(10)).pop());
         await clickNew(5);
         check("new finds: 5 re-ticks the best 5", (await cdp.evaluate(`${NEW_ROWS}.length`)) <= 5);
@@ -739,7 +743,7 @@ try {
   // Side rail: each section button shows its own section (and only that one).
   const railOk = await cdp.evaluate(`(async () => {
     const out = [];
-    for (const id of ["look", "lastfm", "feedback", "about", "theme"]) {
+    for (const id of ["look", "feedback", "about", "theme"]) {
       document.querySelector('[data-prism="settings-tab-' + id + '"]')?.click();
       await new Promise((r) => setTimeout(r, 150));
       const shown = [...document.querySelectorAll('[data-prism^="settings-section-"]')].map((el) => el.dataset.prism);
@@ -747,7 +751,7 @@ try {
     }
     return out.every(Boolean);
   })()`);
-  check("the side rail switches between the five sections", railOk);
+  check("the side rail switches between the four sections", railOk);
   await cdp.evaluate("window.__prism.goHome()");
 
   console.log("\n[11] Playlist stats page (sample numbers, read-only)");

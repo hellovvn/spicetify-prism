@@ -13,12 +13,12 @@ import type { SourcedTag } from "../tags/combineTags";
 import type { AudioAttributes } from "../spotify/audio";
 import { MOODS, type MoodProfile } from "../mood/lyricsMood";
 import { isJunkTagName } from "../tags/cleanTags";
-import { bpmMatch, combineParts, keyMatch, tagMatch, type MatchDetails, type Scorable } from "./score";
+import { bpmMatch, combineParts, isPartial, keyMatch, partialScore, tagMatch, type MatchDetails, type Scorable } from "./score";
 import { moodMatch } from "../mood/lyricsMood";
 
 export const BLEND_MAX_TAGS = 15; // chips shown at most
 export const CLOSEST_SONGS = 3; // seed songs that tempo/key/mood are compared with
-export const TYPICAL_SONGS = 5; // seed songs asked about on Last.fm for new finds
+export const TYPICAL_SONGS = 5; // seed songs whose artists New finds start from
 
 export interface BlendTag extends SourcedTag {
   count: number; // how many seed songs have this tag
@@ -87,7 +87,8 @@ export function tempoRange(audios: (AudioAttributes | null)[]): { min: number; m
 //   where it's known.
 export function scoreAgainstPlaylist(seed: { tags: SourcedTag[]; songs: Scorable[] }, song: Scorable): MatchDetails {
   const tags = tagMatch(seed.tags, song.tags);
-  if (tags.score === 0) return { score: 0, tagScore: 0, bpmScore: null, keyScore: null, moodScore: null, matchedTags: [] };
+  const partial = isPartial(seed.tags, song.tags);
+  if (!partial && tags.score === 0) return { score: 0, tagScore: 0, bpmScore: null, keyScore: null, moodScore: null, matchedTags: [] };
 
   const closest = closestSeedSongs(seed.songs, song);
   const average = (values: (number | null)[]) => {
@@ -97,6 +98,7 @@ export function scoreAgainstPlaylist(seed: { tags: SourcedTag[]; songs: Scorable
   const bpmScore = average(closest.map((s) => (s.audio && song.audio ? bpmMatch(s.audio.bpm, song.audio.bpm) : null)));
   const keyScore = average(closest.map((s) => (s.audio && song.audio ? keyMatch(s.audio.camelot, song.audio.camelot) : null)));
   const moodScore = average(closest.map((s) => (s.mood && song.mood ? moodMatch(s.mood, song.mood) : null)));
+  if (partial) return partialScore(moodScore, bpmScore, keyScore);
   return { ...combineParts(tags.score, moodScore, bpmScore, keyScore), matchedTags: tags.matched };
 }
 
@@ -116,7 +118,7 @@ export function closestSeedSongs<T extends Scorable>(seedSongs: T[], song: Scora
 }
 
 // The seed songs that best stand for the playlist (most of the kept genres),
-// at most one per artist: new finds ask Last.fm for songs similar to these.
+// at most one per artist: New finds start from these songs' artists.
 export function typicalSongs<T extends TaggedSong & { artists: string[] }>(
   songs: T[],
   kept: SourcedTag[],
@@ -139,10 +141,14 @@ export function typicalSongs<T extends TaggedSong & { artists: string[] }>(
 }
 
 // Can the user go on? Same rules as a song seed (tagSelection.ts), in
-// playlist words.
+// playlist words. null = yes. No genres at all is allowed since 2026-12-01
+// (rough guesses on mood + tempo, see NO_GENRES_NOTE).
 export function playlistSeedMessage(blend: SourcedTag[], kept: SourcedTag[], included: number): string | null {
   if (included === 0) return "Keep at least one seed song ticked.";
-  if (blend.length === 0) return "Last.fm doesn't know these songs well enough to find their genres. Try a different playlist.";
-  if (kept.length === 0) return "Keep at least one genre on: genres are what define the vibe.";
+  if (blend.length > 0 && kept.length === 0) return "Keep at least one genre on: genres are what define the vibe.";
   return null;
 }
+
+// Shown (not blocking) when the seed has no genres at all.
+export const NO_GENRES_NOTE =
+  "MusicBrainz has no genres for these songs, so Prism will match on lyrics mood, tempo and key only. Those matches are rough guesses (a faded ring).";

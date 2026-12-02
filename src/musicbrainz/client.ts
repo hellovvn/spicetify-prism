@@ -1,0 +1,103 @@
+// Genre labels from MusicBrainz + ListenBrainz (replaced Last.fm on 2026-12-01,
+// when Last.fm's API went paid). Both are free, open and need no key.
+// MusicBrainz data: https://musicbrainz.org/doc/MusicBrainz_API
+// ListenBrainz metadata: https://listenbrainz.readthedocs.io/en/latest/users/api/metadata.html
+// Their tags/genres are CC BY-NC-SA: credited in Settings > About, non-commercial only.
+//
+// READ-ONLY: only song titles and artist names are sent.
+//
+// Requests go through Spicetify.CosmosAsync (Spotify's own request layer), not
+// fetch(): measured 2026-12-01, plain fetch from Spotify's page got many
+// "503 busy" answers (it can't send the User-Agent MusicBrainz asks apps for),
+// CosmosAsync with Prism's User-Agent got none.
+//
+// Both sites allow about ONE request per second per computer, so every request
+// waits its turn (createRateLimiter); parallel scans share these limiters.
+
+import { version as PRISM_VERSION } from "../../package.json";
+import { createRateLimiter } from "../scan/limits";
+import type { SongTagLookup } from "../tags/getSongTags";
+import type { RawTag } from "../tags/rawTag";
+import { artistQuery, bestArtistTags, bestRecording, parseListenBrainzTags, recordingQuery } from "./match";
+
+const USER_AGENT = `Prism/${PRISM_VERSION} ( https://github.com/hellovvn/spicetify-prism )`;
+const MUSICBRAINZ = "https://musicbrainz.org/ws/2";
+const LISTENBRAINZ = "https://api.listenbrainz.org/1";
+
+// A bit under 1 per second, so small timing jitter doesn't trip the limit.
+// ONE pair of limiters for the whole window: the page and the always-on script
+// are separate bundles, and each having its own limiter let them send ~2
+// requests a second together (MusicBrainz answered 503, found 2026-12-01).
+const shared = ((globalThis as any).__prismGenreLimiters ??= {
+  musicbrainz: createRateLimiter(0.9),
+  listenbrainz: createRateLimiter(0.9),
+}) as { musicbrainz: () => Promise<void>; listenbrainz: () => Promise<void> };
+const waitForMusicBrainz = shared.musicbrainz;
+const waitForListenBrainz = shared.listenbrainz;
+
+// "busy" = the site asked us to slow down (HTTP 503/429): the scan waits and
+// tries the same song again. Anything else (offline, server error) skips the song.
+export class GenreLookupError extends Error {
+  busy: boolean;
+  constructor(message: string, busy: boolean) {
+    super(message);
+    this.busy = busy;
+  }
+}
+
+export const isGenreLookupBusy = (error: unknown) => error instanceof GenreLookupError && error.busy;
+
+// One GET through CosmosAsync. Like the lyrics lookup (src/spotify/lyrics.ts),
+// CosmosAsync sometimes THROWS an error and sometimes RETURNS it as
+// { code, message }, so both are handled. Busy answers are retried up to 4
+// times here (2, 4, 8, 16 s) before giving up to the scan's own retries.
+async function getJson(url: string, wait: () => Promise<void>, isAnswer: (data: any) => boolean): Promise<any> {
+  for (let attempt = 0; ; attempt++) {
+    await wait();
+    let data: any;
+    try {
+      data = await Spicetify.CosmosAsync.get(url, undefined, { "User-Agent": USER_AGENT, Accept: "application/json" });
+    } catch (error: any) {
+      data = error;
+    }
+    if (isAnswer(data)) return data;
+    const code = Number(data?.code ?? data?.status);
+    const busy = code === 503 || code === 429 || /\b(503|429)\b/.test(String(data?.message ?? data));
+    if (busy && attempt < 4) {
+      await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt));
+      continue;
+    }
+    throw new GenreLookupError(`genre lookup failed (${code || String(data?.message ?? data).slice(0, 80)})`, busy);
+  }
+}
+
+// Labels for one song (title + main artist), or null when MusicBrainz doesn't
+// know the song. Two requests: MusicBrainz search, then ListenBrainz labels.
+export const musicbrainzLookup: SongTagLookup = async (artist, title) => {
+  const search = await getJson(
+    `${MUSICBRAINZ}/recording?fmt=json&limit=10&query=${encodeURIComponent(recordingQuery(artist, title))}`,
+    waitForMusicBrainz,
+    (data) => Array.isArray(data?.recordings)
+  );
+  const found = bestRecording(search, artist, title);
+  if (!found) return null;
+  const labels = await getJson(
+    `${LISTENBRAINZ}/metadata/recording/?recording_mbids=${found.id}&inc=tag`,
+    waitForListenBrainz,
+    // A known recording answers with its id as the key; an unknown one with {}.
+    (data) => data !== null && typeof data === "object" && !("code" in data) && !("error" in data)
+  );
+  const tags = parseListenBrainzTags(labels, found.id);
+  return { songTags: tags.song, artistTags: tags.artist };
+};
+
+// An ARTIST's labels (New finds: one request per artist, not per song).
+// [] = MusicBrainz doesn't know the artist or has no labels for them.
+export async function musicbrainzArtistTags(name: string): Promise<RawTag[]> {
+  const search = await getJson(
+    `${MUSICBRAINZ}/artist?fmt=json&limit=5&query=${encodeURIComponent(artistQuery(name))}`,
+    waitForMusicBrainz,
+    (data) => Array.isArray(data?.artists)
+  );
+  return bestArtistTags(search, name);
+}

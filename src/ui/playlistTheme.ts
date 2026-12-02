@@ -23,7 +23,7 @@
 // approach as the Tone view (src/ui/toneRows.ts).
 //
 // READ-ONLY: it reads the playlist's songs and Prism's tag cache only.
-// Nothing is sent to Last.fm for this, and the playlist is never touched.
+// Nothing is looked up online for this (cached genres only), and the playlist is never touched.
 // Pure parts: src/theme/playlistTheme.ts (tests/playlistTheme.test.ts).
 
 import { loadPlaylistThemeOverrides, loadPlaylistThemeSetting, loadTagCacheText } from "../storage";

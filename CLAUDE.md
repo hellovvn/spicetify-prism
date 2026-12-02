@@ -19,12 +19,16 @@ the NEW playlist.
 5. Scan the sources, score each candidate against the seed (tags, BPM/key, later lyrics
    mood), and show a preview with each song's score and the reasons it matched.
 6. The user confirms, and the extension creates a **new** playlist with those songs.
-   Candidates come from the selected sources, plus (if on) the marked "New finds" from
-   Last.fm's similar songs (14e). Still no Song Radio / Spotify recommendations.
+   Candidates come from the selected sources, plus (if on) the marked "New finds": top songs
+   of the seed artist's Spotify "Fans also like" artists (14e; Last.fm's similar songs until
+   2026-12-01). Still no Song Radio / Spotify recommendations.
 
 ## Scoring signals (decided 2026-11-20 after a read-only spike on a 25-song playlist)
-1. **Last.fm tags**: song tags, artist-tag fallback at half weight. About 50% of songs
-   have song-level tags. Used for the chips and the "why it matched" text.
+1. **Genre tags from MusicBrainz** (since 2026-12-01, see LAST.FM REMOVED below; Last.fm before):
+   the song's + its album's tags, artist-tag fallback at half weight. Spike (80 songs): ~53% get a
+   genre at all (Last.fm had 84%). Used for the chips and the "why it matched" text. Songs (or
+   seeds) with NO genres are scored as ROUGH GUESSES: mood + BPM + key only, times PARTIAL_FACTOR
+   (0.5), `match.partial`, shown with the faded score ring (score.ts partialScore).
 2. **BPM + musical key**: 25/25 coverage. Read via
    `PlaylistAPI._metadataExtensionsAPI.fetch(...uris.map(u => [u, 222]))` (222 =
    AUDIO_ATTRIBUTES_V2, found by watching the client's own call) →
@@ -42,7 +46,7 @@ the NEW playlist.
 - Not available: Web API audio features (energy/valence) return 429.
 - Rejected: Song Radio and playlist recommendations. They work, but only 1/50 radio songs
   was in Liked Songs, and the user wanted their own songs. (Later the developer asked for
-  new songs too: that is 14e DISCOVER, via Last.fm similar songs, NOT Song Radio.)
+  new songs too: that is 14e DISCOVER, via the seed artist's related artists, NOT Song Radio.)
 
 ## Writing to playlists
 - The old hard rule "never modify existing playlists" was REMOVED by the developer on
@@ -61,8 +65,8 @@ the NEW playlist.
 
 ## Stack
 - Spicetify Creator (`npx create-spicetify-app`), TypeScript, React
-- Data: Last.fm API (`track.getTopTags`, fallback `artist.getTopTags`), Spotify BPM/key,
-  Spotify lyrics (later)
+- Data: MusicBrainz search + ListenBrainz metadata (genre tags), Spotify BPM/key, Spotify
+  lyrics, Spotify related artists (New finds)
 - Spotify access: `Spicetify.Platform.*` / `Spicetify.CosmosAsync` (Spotify client's own auth)
 - Tests: Vitest for pure functions (tag cleanup, scoring, title normalization)
 
@@ -99,43 +103,47 @@ Since step 12a this is a Spicetify CUSTOM APP (src/settings.json has an "icon"),
   Requests even for single calls. For song details use `Spicetify.GraphQL.Request(
   Spicetify.GraphQL.Definitions.getTrack, { uri })` → `data.trackUnion`.
 
-## Last.fm terms (read 2026-11-25, https://www.last.fm/api/tos)
-- Non-commercial use only; doubtful cases go to partners@last.fm. They "must credit Last.fm
-  and include links"; their logo needs written approval (so text only).
-- Credit lives in Settings > "About" (developer's pick "A", `data-prism="lastfm-credit"`) and
-  the README's Credits section.
-- Tip/donation link: the terms don't mention donations (suggested: ask Last.fm).
+## LAST.FM REMOVED (2026-12-01; plan + spike numbers in docs/plans/drop-lastfm.md)
+Last.fm API keys need a paid Pro account since 2026-12-01. The developer won't pay (free, fun,
+open-source project) and won't ask users to, so ALL of Last.fm was removed in ONE PR/release:
+- Genres: `src/musicbrainz/` (client.ts = requests, match.ts = pure, tests/musicbrainz.test.ts with
+  a REAL recorded fixture). Per song: MusicBrainz recording search (title + main artist, first
+  version WITH labels; versions are NOT pooled, one "Often" version was tagged "new wave, party")
+  -> ListenBrainz `/1/metadata/recording/?recording_mbids=..&inc=tag` (no token) gives
+  recording + release_group (= song) and artist tags. Both ~1 request/s (shared limiters).
+  Requests go through `Spicetify.CosmosAsync` with a Prism User-Agent: plain fetch from Spotify's
+  page got many 503s. MusicBrainz itself was overloaded on 2026-12-01 too (503s even for a first
+  properly named request): busy = GenreLookupError.busy, retried.
+- Tag cache v3 (old Last.fm tags dropped), 180 days for found genres, 30 days for "none".
+- New finds: `src/spotify/artists.ts` (GraphQL queryArtistOverview: relatedArtists + topTracks),
+  genres per candidate ARTIST (MusicBrainz artist search, one call per artist).
+- Settings' Last.fm section, own/shared keys (`prism:lastfmKey`, `prism:sharedLastfmKey`,
+  deleted at startup by removeOldLastfmKeys), key errors and the key guide page are gone.
+- Rejected sources: Deezer (its terms need an approved app, forbid any local copy of metadata,
+  require its logo and forbid tying its content to another brand), Spotify genres (not in the
+  client: GraphQL and the artist metadata service have none; Web API = 429), iTunes (broad
+  genres only), Wikidata (adds ~1 song in 80). ListenBrainz lookup/radio/top-recordings need a token.
+- Credit (required, MusicBrainz tags are CC BY-NC-SA 3.0, so Prism stays non-commercial):
+  Settings > About (`data-prism="genre-credit"`), README Credits, site support page + footer.
 
 ## Ko-fi support (2026-11-25, developer's pick "A")
 - A "Support Prism" glass button (an `<a class="prism-glass-button">`, cup icon) under the
-  Last.fm credit in Settings > About, linking to ko-fi.com/<username> in the browser.
+  genre credit in Settings > About, linking to ko-fi.com/<username> in the browser.
 - The username is ONE constant, `KOFI_USERNAME` in `src/support.ts` ("hellovvn"); while empty
   the button is hidden. Also `.github/FUNDING.yml` (GitHub Sponsor button) and the README's
   Support section. A plain link only: never load Ko-fi's widget/overlay script inside Spotify.
 
 ## Secrets
-- Last.fm key (decided 2026-11-26, developer's pick): Prism works WITHOUT a key of the
-  user's own. Order (`chooseLastfmKey` in `src/lastfm/keyChoice.ts`, tested):
-  1. the user's OWN key from Settings (optional), `prism:lastfmKey`;
-  2. Prism's SHARED key: a read-only Last.fm app key registered as "Prism", handed out by the
-     relay (`GET /lastfm-key`, Worker secret `LASTFM_APP_KEY`) and copied into
-     `prism:sharedLastfmKey` (`src/lastfm/sharedKey.ts`: asked once per Spotify start by the
-     always-on script; the page waits for it only when there's no key at all yet).
-  Last.fm's limit is per IP, so one shared key is fine; Prism calls Last.fm directly (the relay
-  never forwards Last.fm calls). Swap a suspended key: new Last.fm app, `npx wrangler secret
-  put LASTFM_APP_KEY`, users get it at their next restart. Never hardcode or commit either key
-  (the developer's personal key included); reports scrub both.
-- KEY ERRORS (2026-11-26, PR #39, adapted for the shared key): `src/lastfm/keyErrors.ts` (pure,
-  tests/keyErrors.test.ts). No key at all (our code -1) = the shared key couldn't be fetched;
-  invalid (10) / suspended (26) get a message by whose key it was (`keyProblemMessage(error,
-  getLastfmKeySource())`): the user's own -> fix it in Settings; Prism's shared -> try later or
-  add your own. Nothing asks for a key before starting any more. Settings links to the guide site's
-  lastfm-key.html (LASTFM_KEY_GUIDE_URL), framed as optional (the README no longer has it).
+- No API keys in Prism any more (Last.fm removed 2026-12-01). The relay's secrets
+  (GITHUB_PRIVATE_KEY, STATS_TOKEN) live only in Cloudflare; never commit them.
+- User count: Prism calls the relay's `GET /hello` once per Spotify start (`src/usage/hello.ts`);
+  old installs still call `GET /lastfm-key`, which also counts and answers 410. The Worker
+  secret LASTFM_APP_KEY is unused (delete it with `npx wrangler secret delete LASTFM_APP_KEY`).
 
 ## Code layout
 - `src/app.tsx` (page entry), `src/ui/PrismPage.tsx` (the page), `src/extensions/prism.tsx`
   (always-on), `src/nav.ts` (page requests), `src/flow.ts` (load seed / scan / create)
-- `src/lastfm/`: API client, throttle, cache
+- `src/musicbrainz/`: genre lookup (MusicBrainz + ListenBrainz); `src/scan/`: scan, limits, caches
 - `src/tags/`: cleanup and normalization (pure, unit-tested)
 - `src/scoring/`: match scoring (pure, unit-tested)
 - `src/spotify/`: read helpers and the single write module
@@ -379,7 +387,8 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     Spotify 1.3.11 (installed 2026-11-27 by Spotify's own update when `spicetify watch -a`
     restarted it; fixed with `spicetify backup apply`). If Spotify looks plain (no Prism,
     `Spicetify` undefined, Apps\xpui.spa present), it updated: run `spicetify backup apply`.
-  - 14e DISCOVER in Prism playlists: BUILT 2026-11-23 (not committed; smoke-tested, waiting for
+  - 14e DISCOVER in Prism playlists (SOURCE REPLACED 2026-12-01: Spotify related artists, see LAST.FM
+    REMOVED; the Last.fm pipeline below is history): BUILT 2026-11-23 (not committed; smoke-tested, waiting for
     the developer's test). Similar songs NOT in the user's library ("New finds"), only ever
     added to the NEW playlist.
     Spike (6 seeds, a ~760-song library): Last.fm `track.getSimilar` gave 30 for every seed;
@@ -474,7 +483,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   ones from their saved record, the rest as an ESTIMATE (`loadPanelEstimate` in flow.ts): cache estimate at
   once, then the songs missing tags or a mood lookup are scanned like a tone scan (Last.fm + lyrics, shared
   caches) while the panel shows them; the estimate is redone every 3 s; leaving the playlist, the Queue or
-  the "Now playing" tab stops the scan. No Last.fm key = cache only. Playlists of only audiobooks/podcasts
+  the "Now playing" tab stops the scan. (Genres via MusicBrainz since 2026-12-01.) Playlists of only audiobooks/podcasts
   say "No songs here...". TABS (mockup "B", `src/ui/PanelTabs.tsx`): "Prism stats" | "Now playing", ONE
   choice for all playlists, kept as `data-prism-panel-view` on <html> (page + always-on bundles share it;
   resets when Spotify restarts). On "Now playing" a 48px strip with the tabs sits across the top of
@@ -838,7 +847,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   LIMITS id in relay/wrangler.toml); redeploy with `npx wrangler deploy` in relay/. Real test
   2026-11-25: issue #33 by the bot, labels idea + from-prism, @mention defused (closed).
   Testing note: never send a real report without the developer's OK (it's a public issue).
-  USER COUNT (2026-11-26, developer's request): the relay counts distinct `/lastfm-key` callers per
+  USER COUNT (2026-11-26, developer's request): the relay counts distinct `/hello` (old installs: `/lastfm-key`) callers per
   UTC day (`relay/src/usage.ts`, tests/relayUsage.test.ts): IP hashed with day + secret STATS_TOKEN,
   hash kept 2 days, only `users:<day>` stays. No STATS_TOKEN = no counting. Read with GET /usage +
   `Authorization: Bearer <STATS_TOKEN>`, easiest `npm run users [days]` (token in
@@ -1020,7 +1029,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   kinds are a union in `src/scoring/growSeed.ts` (SongSeedData | PlaylistSeedData; growScorer,
   seedExclusions, seedTrackUris). New playlist = the seed playlist's ticked songs in their own order,
   then the picks shuffled. The seed playlist is hidden from the source picker and its songs are never
-  matches. New finds ask Last.fm about up to TYPICAL_SONGS (5) typical seed songs (`mergeSimilar`).
+  matches. New finds start from the artists of up to TYPICAL_SONGS (5) typical seed songs (`mergeSimilar`).
   Stats record: seed null + `grownFrom: { uri, name }` ("Grown from the playlist ...").
 - 11: Cleanup: remove the debug hook, README, release (after 12).
   RELEASE BUILD (2026-11-26): `src/buildFlags.ts` has DEV_TOOLS (always true in git). Dev builds
@@ -1091,7 +1100,8 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   still runs locally before the PR is merged (at the latest when the developer asks to merge).
   Smoke test is READ-ONLY (uses `window.__prism` debug hook in src/extensions/prism.tsx); it never
   prints the API key. Screenshots go to `smoke-output/` (gitignored; they show the user's library).
-- Test fixtures in `tests/fixtures/` are real recorded Last.fm data: don't "fix" them.
+- Test fixtures in `tests/fixtures/` are real recorded data (Last.fm tags from before 2026-12,
+  still used by the tag-cleanup tests; MusicBrainz/ListenBrainz answers): don't "fix" them.
 - SMOKE TEST PLAYLIST (developer's rule, 2026-11-24): playlist names change all the time during
   development (e.g. Merge adds "[merged] "), so tests must NEVER find a playlist by its name or
   assume its song count. The smoke test's playlist is pinned by its Spotify ID in

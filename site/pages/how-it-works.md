@@ -1,14 +1,22 @@
-<!-- description: How Prism matches songs: Last.fm tags, lyrics mood, tempo and key, judged song by song. -->
+<!-- description: How Prism matches songs: MusicBrainz genres, lyrics mood, tempo and key, judged song by song. -->
 # How songs are matched
 
 <p class="lead">Prism judges every song on its own signals, not on its artist's genres.</p>
 
 | Signal | Weight | Where it comes from |
 | --- | --- | --- |
-| Genre and mood tags | 60 | Last.fm song tags. Songs without any use their artist's tags at half weight. |
+| Genres | 60 | MusicBrainz: the song's and its album's genres. Songs with few use their artist's at half weight. |
 | Lyrics mood | 15 | Lyrics words sorted into 8 moods (love, heartbreak, desire, party…). English only. |
 | Tempo (BPM) | 15 | Spotify |
 | Musical key | 10 | Spotify (Camelot wheel) |
+
+## Songs without genres
+
+MusicBrainz (a free, open music database) knows genres for about half of all songs. A song with no
+genres can still match: Prism compares its lyrics mood, tempo and key only, counts that at half
+value, and shows it with a faded score ring (a rough guess). Songs that really share a genre with
+your seed always rank above rough guesses. Genres are remembered for 180 days, so only the first
+scan of a song looks it up (about one song per second).
 
 ## Clean tags
 

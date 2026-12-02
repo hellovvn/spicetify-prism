@@ -11,7 +11,7 @@
 2. Pick its key genres, lyrics moods and tempo. Prism suggests a start from the songs already in it.
 3. A **Tone** strip appears on the playlist page. Switch it on to see a score ring on every song.
 
-Songs under 50% get a grey ring, so the drifters stand out. Songs without Last.fm tags are scored on
+Songs under 50% get a grey ring, so the drifters stand out. Songs without genres are scored on
 mood and tempo only, shown as a faded ring.
 
 Playlists you [grow](grow.html) with Prism start with a tone. Tones are saved only on your

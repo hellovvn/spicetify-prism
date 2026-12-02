@@ -1,4 +1,4 @@
-// Title cleanup for Last.fm lookups.
+// Title cleanup for genre lookups (Last.fm until 2026-12-01, now MusicBrainz).
 //
 // Spotify titles often carry extras Last.fm doesn't use, so the lookup finds
 // nothing. Real example: "Snooze (Acoustic) (feat. Justin Bieber)" -> 0 tags.

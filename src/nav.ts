@@ -18,7 +18,7 @@ export const PAGE_PATH = "/prism";
 
 export type PageRequest =
   | { go: "start"; seed: string } // start a Prism for this song, or (2026-11-26) this playlist
-  | { go: "settings" } // show the settings (Last.fm key)
+  | { go: "settings" } // show the settings
   | { go: "home" } // the start screen
   | { go: "stats"; playlist: string } // the stats page for a Prism playlist
   | { go: "tone"; playlist: string } // set or edit a playlist's tone

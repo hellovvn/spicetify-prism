@@ -133,9 +133,9 @@ describe("mergeSimilar", () => {
 });
 
 describe("playlistSeedMessage", () => {
-  test("blocks with no songs, no genres or all chips off", () => {
+  test("blocks with no songs or all chips off; no genres at all is allowed (rough guesses)", () => {
     expect(playlistSeedMessage([t("r&b")], [t("r&b")], 0)).toMatch(/seed song/);
-    expect(playlistSeedMessage([], [], 3)).toMatch(/Last.fm/);
+    expect(playlistSeedMessage([], [], 3)).toBeNull();
     expect(playlistSeedMessage([t("r&b")], [], 3)).toMatch(/genre/);
     expect(playlistSeedMessage([t("r&b")], [t("r&b")], 3)).toBeNull();
   });

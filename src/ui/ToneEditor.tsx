@@ -146,7 +146,7 @@ export function ToneEditor({ playlist, loadName, loadSongs, saved, onSave, onRem
             {[...missing, ...picked, ...shown].map((c) => (
               <PickChip key={c.name} kind="genre" choice={c} on={tone.genres.includes(c.name)} onToggle={() => setTone({ ...tone, genres: toggle(tone.genres, c.name) })} />
             ))}
-            {shown.length === 0 && <span style={styles.line}>{q ? `No genre matches "${query}".` : "No Last.fm genres found for these songs."}</span>}
+            {shown.length === 0 && <span style={styles.line}>{q ? `No genre matches "${query}".` : "No genres found for these songs on MusicBrainz."}</span>}
           </div>
 
           <span className="prism-heading">Moods (from the lyrics)</span>
@@ -179,7 +179,7 @@ export function ToneEditor({ playlist, loadName, loadSongs, saved, onSave, onRem
           <span style={styles.line} data-prism="tone-fit">
             {fit
               ? <>≈ <b style={{ color: "#fff" }}>{fit.fits}</b> of {fit.fits + fit.drift} songs fit this tone (50% or more).
-                  {fit.partial > 0 ? ` ${fit.partial} have no Last.fm tags, so they get a rough guess from mood and tempo (a faded ring).` : ""}
+                  {fit.partial > 0 ? ` ${fit.partial} have no genres, so they get a rough guess from mood and tempo (a faded ring).` : ""}
                   {fit.unscored > 0 ? ` ${fit.unscored} can't be scored ("–").` : ""}</>
               : "Pick at least one genre, mood or tempo."}
           </span>

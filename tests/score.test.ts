@@ -1,7 +1,7 @@
 // Unit tests for scoring. Run with: npm test
 
 import { describe, expect, test } from "vitest";
-import { bpmMatch, keyMatch, scoreSong, tagMatch, WEIGHTS } from "../src/scoring/score";
+import { bpmMatch, keyMatch, PARTIAL_FACTOR, scoreSong, tagMatch, WEIGHTS } from "../src/scoring/score";
 import type { SourcedTag } from "../src/tags/combineTags";
 
 const t = (name: string, weight = 1, source: "track" | "artist" = "track"): SourcedTag => ({ name, weight, source });
@@ -138,5 +138,42 @@ describe("scoreSong", () => {
     expect(result.score).toBeCloseTo(1);
     expect(result.bpmScore).toBeNull();
     expect(result.keyScore).toBeNull();
+  });
+});
+
+describe("rough guesses (no genres on one side, 2026-12-01)", () => {
+  const seed = { tags: [t("r&b")], audio: audio(100, "8A"), mood: { dark: 1 } };
+
+  test("a song with no genres is scored on mood + tempo + key, at half value, and marked partial", () => {
+    const result = scoreSong(seed, { tags: [], audio: audio(100, "8A"), mood: { dark: 1 } });
+    expect(result.partial).toBe(true);
+    expect(PARTIAL_FACTOR).toBe(0.5);
+    expect(result.score).toBeCloseTo(PARTIAL_FACTOR); // perfect mood, tempo and key
+    expect(result.tagScore).toBe(0);
+    expect(result.matchedTags).toEqual([]);
+  });
+
+  test("a seed with no genres makes every song a rough guess, even songs with genres", () => {
+    const result = scoreSong({ ...seed, tags: [] }, { tags: [t("country")], audio: audio(100, "8A"), mood: null });
+    expect(result.partial).toBe(true);
+    expect(result.score).toBeCloseTo(PARTIAL_FACTOR); // tempo + key both perfect, mood unknown
+  });
+
+  test("worse tempo/key = lower guess; nothing known = 0", () => {
+    const close = scoreSong(seed, { tags: [], audio: audio(100, "8A") }).score;
+    const far = scoreSong(seed, { tags: [], audio: audio(140, "3B") }).score;
+    expect(close).toBeGreaterThan(far);
+    expect(scoreSong(seed, { tags: [], audio: null, mood: null }).score).toBe(0);
+  });
+
+  test("a real genre match still beats a perfect rough guess", () => {
+    const weakGenre = scoreSong({ tags: [t("r&b"), t("dark", 0.5)], audio: audio(100, "8A") }, { tags: [t("dark")], audio: audio(100, "8A") });
+    const guess = scoreSong({ tags: [t("r&b"), t("dark", 0.5)], audio: audio(100, "8A") }, { tags: [], audio: audio(100, "8A") });
+    expect(weakGenre.partial).toBeUndefined();
+    expect(weakGenre.score).toBeGreaterThan(guess.score);
+  });
+
+  test("songs WITH genres that share none are still not a match", () => {
+    expect(scoreSong(seed, { tags: [t("country")], audio: audio(100, "8A") }).score).toBe(0);
   });
 });

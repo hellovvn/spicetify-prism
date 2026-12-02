@@ -11,12 +11,14 @@ import { scoreSong, type MatchDetails } from "./score";
 export interface RankedSong extends ScannedSong {
   match: MatchDetails;
   // Set on DISCOVER "new finds" (src/discover/discover.ts): a song NOT from
-  // the user's playlists. similarity = Last.fm's match with the seed, 0..1.
-  newFind?: { similarity: number };
+  // the user's playlists. similarity = how close its artist is to the seed
+  // artist, 0..1; fansOf = the seed artist whose "Fans also like" it came from
+  // (null = by the seed artist itself).
+  newFind?: { similarity: number; fansOf: string | null };
 }
 
 export interface Ranking {
-  matches: RankedSong[]; // songs sharing at least one tag, best first
+  matches: RankedSong[]; // songs sharing at least one tag (or rough guesses, match.partial), best first
   noMatch: number; // scanned songs with no shared tags (left out)
 }
 
@@ -59,7 +61,9 @@ export function rankWith(
     if (exclude.uris.has(song.uri) || exclude.keys.has(key)) continue;
 
     const match = score(song);
-    if (match.tagScore === 0) {
+    // Not a match: genres on both sides but none shared, or a rough guess
+    // with nothing to go on (no mood, tempo or key either).
+    if (match.partial ? match.score === 0 : match.tagScore === 0) {
       noMatch++;
       continue;
     }
