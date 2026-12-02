@@ -24,12 +24,22 @@ startErrorLog();
 // The page's own box, made the first time /prism opens.
 let keptBox: HTMLDivElement | null = null;
 
+// One-time "appear" animations (fade, rise). The browser replays an element's
+// animations every time it's put back on the page, so coming back to /prism
+// faded the pop-up dim (and the page) in again from nothing for a moment.
+// Once such an animation has finished, its element is marked and styles.ts
+// switches its animation off ([data-prism-shown]), so a return shows it at once.
+const APPEAR_ANIMATIONS = new Set(["prism-fade", "prism-rise"]);
+
 function pageBox(): HTMLDivElement {
   if (!keptBox) {
     keptBox = document.createElement("div");
     // display: contents = the box draws nothing itself, so the page lays out
     // exactly as if it sat straight in Spicetify's container (min-height 100%).
     keptBox.style.display = "contents";
+    keptBox.addEventListener("animationend", (event) => {
+      if (APPEAR_ANIMATIONS.has(event.animationName)) (event.target as HTMLElement).setAttribute("data-prism-shown", "");
+    });
     (Spicetify.ReactDOM as any).createRoot(keptBox).render(<PrismPage />);
   }
   return keptBox;

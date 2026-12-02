@@ -27,6 +27,8 @@ const CSS = `
 
 /* Content that arrives after loading fades in instead of popping. */
 .prism-fade-in { animation: prism-fade 200ms ease-out; }
+/* Already appeared once (src/app.tsx): don't replay when /prism is opened again. */
+[data-prism-shown] { animation: none !important; }
 
 .prism-spinner {
   width: 28px; height: 28px; border-radius: 50%;
@@ -634,19 +636,20 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) { .prism-group-card, .prism-group-card:hover { transition: none; transform: none; } }
 
 /* ----- Liquid-glass popup (e.g. "Name your playlist") -----
-   .prism-overlay dims and blurs the screen behind; .prism-glass-card is the
+   .prism-overlay dims the screen behind (developer's pick "A, plain dim",
+   2026-12-02: a deeper purple dim, NO blur, over the whole main view so no
+   box edge shows; position fixed measures from .Root__main-view, which has
+   will-change: transform). .prism-glass-card is the
    floating glass card: see-through white gradient, strong blur of what's
    behind it, a thin light border, a bright top edge and a soft shadow. */
 .prism-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 5;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  background: rgba(20, 8, 40, 0.45);
-  backdrop-filter: blur(6px);
+  background: rgba(20, 8, 40, 0.62);
   animation: prism-fade 180ms ease-out;
 }
 .prism-glass-card {

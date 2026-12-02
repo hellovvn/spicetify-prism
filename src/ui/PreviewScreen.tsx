@@ -425,7 +425,7 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
 
 // ----- The "name your playlist" popup -----
 // A liquid-glass card floating over the preview (the preview stays behind
-// it, blurred). Enter = Create, Escape = Cancel. The name box starts with
+// it, dimmed). Enter = Create, Escape = Cancel. The name box starts with
 // the suggested name selected, so typing replaces it.
 interface NamePopupProps {
   name: string;
@@ -452,7 +452,7 @@ function NamePopup({ name, setName, songCount, startsWith, creating, error, onCa
       <div className="prism-glass-card" role="dialog" aria-modal="true" aria-labelledby="prism-name-title">
         <h2 id="prism-name-title" className="prism-screen-title">Name your playlist</h2>
         <p style={styles.popupSub}>
-          {songCount} songs, starting with {startsWith}, then the rest in shuffled order
+          {songCount} {songCount === 1 ? "song" : "songs"}, starting with {startsWith}, then the rest in shuffled order
         </p>
         <input
           type="text"
