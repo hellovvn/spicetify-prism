@@ -199,7 +199,8 @@ function exposeDebugHook() {
     },
     // Performance checks: draws a playlist theme's sky in a temporary box over
     // the main view (null removes it). Changes no setting and nothing in Spotify.
-    previewSky: (theme: PlaylistThemeId | null) => {
+    // Optional width/height: a smaller box, e.g. 600 x 72 = Settings' preview strip.
+    previewSky: (theme: PlaylistThemeId | null, width?: number, height?: number) => {
       document.getElementById("prism-sky-preview")?.remove();
       if (!theme || theme === "none") return false;
       const view = document.querySelector(".Root__main-view");
@@ -207,7 +208,7 @@ function exposeDebugHook() {
       const r = view.getBoundingClientRect();
       const box = document.createElement("div");
       box.id = "prism-sky-preview";
-      box.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:9999;isolation:isolate;pointer-events:none;border-radius:8px;overflow:hidden`;
+      box.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${width ?? r.width}px;height:${height ?? r.height}px;z-index:9999;isolation:isolate;pointer-events:none;border-radius:8px;overflow:hidden`;
       document.body.appendChild(box);
       box.appendChild(buildSky(theme, box, false));
       return true;

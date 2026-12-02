@@ -1,8 +1,10 @@
-// The SEVEN NEWER PLAYLIST THEMES' skies (developer's picks 2026-11-25, after
-// several mockup rounds): Twilight (Prism's own page sky, with its sparkles),
-// Afterglow ("S2"), Misty morning ("M8, fogged glass"), Milky Way ("M2", with a
-// detailed band and shooting stars), Window rain (city lights + drops on the
-// glass), Blossom canopy ("B2", petals at three depths in four shapes) and
+// The NEWER PLAYLIST THEMES' skies (developer's picks after several mockup
+// rounds): Twilight (Prism's own page sky, with its sparkles), Afterglow
+// ("S2"), Misty morning ("M8, fogged glass"), Milky Way ("M2", with a detailed
+// band and shooting stars), Window rain (city lights + drops on the glass),
+// Blossom canopy ("B2", petals at three depths in four shapes), and the winter
+// ones: Fairy lights (wiggly strings of pastel bulbs + bokeh, 2026-11-30) and
+// Frosted snowflakes (icy one-piece flakes turning as they fall, 2026-12-01).
 //
 // Same building blocks as the first three themes in playlistTheme.ts: a
 // background plus absolutely placed <span>s (".prism-pl-sky *" is
@@ -15,14 +17,16 @@
 
 import type { PlaylistThemeId } from "../theme/playlistTheme";
 import { startRainGlass } from "./rainGlass";
+import { SNOWFLAKE_COLOURS, SNOWFLAKE_KINDS, snowflakeSvg } from "../theme/snowflake";
 
-export type NewSkyTheme = "twilight" | "afterglow" | "mist" | "milkyway" | "rain" | "blossom";
-export const NEW_SKY_THEMES: NewSkyTheme[] = ["twilight", "afterglow", "mist", "milkyway", "rain", "blossom"];
+export type NewSkyTheme = "twilight" | "afterglow" | "mist" | "milkyway" | "rain" | "blossom" | "fairylights" | "snowflakes";
+export const NEW_SKY_THEMES: NewSkyTheme[] = ["twilight", "afterglow", "mist", "milkyway", "rain", "blossom", "fairylights", "snowflakes"];
 export const isNewSkyTheme = (theme: PlaylistThemeId): theme is NewSkyTheme => (NEW_SKY_THEMES as string[]).includes(theme);
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 const f1 = (x: number) => x.toFixed(1);
+const f1n = (x: number) => Math.round(x * 10) / 10;
 const timing = (minD: number, maxD: number) => `--d:${f1(rand(minD, maxD))}s;--l:${f1(-rand(0, maxD))}s`;
 
 // A soft round glow (radial gradient), drifting slowly with one of the
@@ -54,7 +58,8 @@ function cloud(left: number, top: number, width: number, colour: string, seconds
   );
 }
 
-export function newSkyHtml(theme: NewSkyTheme, width: number, scale: number): { background: string; html: string } {
+// `height` = the sky's height in px (Frosted snowflakes needs it for Settings' strip; others use %).
+export function newSkyHtml(theme: NewSkyTheme, width: number, scale: number, height = 800): { background: string; html: string } {
   const n = (count: number) => Math.round(count * scale);
   const px = (size: number) => Math.round((size / 680) * width); // mockup px -> this window
 
@@ -172,6 +177,9 @@ export function newSkyHtml(theme: NewSkyTheme, width: number, scale: number): { 
     return { background: "linear-gradient(180deg, #141a2e 0%, #1f2340 60%, #2d2552 100%)", html };
   }
 
+  if (theme === "fairylights") return fairyLightsSky(n, px);
+  if (theme === "snowflakes") return snowflakesSky(n, px, height);
+
   // blossom (the last one)
   {
     // "B2": a canopy of blossoms along the top, petals drifting down from it.
@@ -280,6 +288,210 @@ export function newSkyHtml(theme: NewSkyTheme, width: number, scale: number): { 
 
 }
 
+// A string of lights: hooks a little unevenly spaced, the wire sagging
+// between them with small kinks (2026-11-30, developer: "less like a cosine,
+// more wiggly and natural"). Every loop is a deep, even U (2026-12-01,
+// developer liked the first two loops best: no more long, flat ones). Works in a 1000-wide box (x maps to % of the
+// window); returns the wire's SVG path and the bulb spots along it.
+// PURE (random is injectable): tests/themeSkies.test.ts.
+export function lightString(
+  y0: number, sagMin: number, sagMax: number, spacing: number, random: () => number = Math.random
+): { d: string; bulbs: { x: number; y: number; angle: number }[] } {
+  const r = (a: number, b: number) => a + random() * (b - a);
+  const hooks = [-20];
+  while (hooks[hooks.length - 1] < 1020) hooks.push(hooks[hooks.length - 1] + r(200, 260));
+  const pts: [number, number][] = [];
+  hooks.forEach((hx, i) => {
+    const hy = y0 + r(-0.25, 0.25) * sagMin;
+    pts.push([hx, hy]);
+    if (i < hooks.length - 1) {
+      const nx = hooks[i + 1], sag = r(sagMin, sagMax);
+      for (let s = 1; s < 4; s++) {
+        const t = s / 4;
+        pts.push([hx + (nx - hx) * t + r(-10, 10), hy + Math.sin(t * Math.PI) * sag + r(-0.12, 0.12) * sag]);
+      }
+    }
+  });
+  // A smooth curve through the points: quadratic curves between midpoints.
+  const segs: [number, number][][] = [];
+  let start: [number, number] = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const end: [number, number] = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+    segs.push([start, pts[i], end]);
+    start = end;
+  }
+  const d = `M${f1(pts[0][0])} ${f1(pts[0][1])}` + segs.map(([, c, e]) => `Q${f1(c[0])} ${f1(c[1])} ${f1(e[0])} ${f1(e[1])}`).join("");
+  // Walk along the curve and hang a bulb every ~spacing units.
+  const bulbs: { x: number; y: number; angle: number }[] = [];
+  let next = r(0.2, 0.8) * spacing;
+  let walked = 0;
+  for (const [a, c, e] of segs) {
+    let prev = a;
+    for (let s = 1; s <= 24; s++) {
+      const t = s / 24, u = 1 - t;
+      const p: [number, number] = [u * u * a[0] + 2 * u * t * c[0] + t * t * e[0], u * u * a[1] + 2 * u * t * c[1] + t * t * e[1]];
+      walked += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+      prev = p;
+      if (walked >= next) {
+        if (p[0] > 0 && p[0] < 1000) bulbs.push({ x: p[0], y: p[1], angle: Math.round(r(-25, 25)) });
+        next += spacing * r(0.8, 1.2);
+      }
+    }
+  }
+  return { d, bulbs };
+}
+
+// "Frosted snowflakes", redone 2026-12-01 as mockup "D, Icy night" (developer's
+// pick): frosted snowflakes that are each ONE fluid outline (src/theme/snowflake.ts)
+// at two depths (far = small, faint, slow; near = big, bright, faster), turning
+// slowly as they fall through an icy-blue night with a moon's glow up on the
+// right, soft icy glows and twinkling frost dust. Each flake = one falling span
+// (the snow loop, re-placed each round by wireSky) holding a turning child with
+// a still SVG: only transforms move, nothing that moves is blurred.
+function snowflakesSky(n: (count: number) => number, px: (size: number) => number, height: number): { background: string; html: string } {
+  let html =
+    glow(84, 10, px(340), "#e4ecff", 0.22, 2, 30) + glow(20, 35, px(280), "#9fc4ff", 0.14, 1, 26) +
+    glow(55, 82, px(300), "#c9b8ff", 0.13, 3, 28) +
+    dots(n(36), "#dfeaff");
+  // Big soft white glows drifting slowly behind the flakes (2026-12-01,
+  // developer's request). Radial gradients, no blur filter (performance rule).
+  for (let i = 0; i < 5; i++) {
+    html += glow(f1n(8 + i * 21 + rand(-6, 6)), f1n(rand(10, 90)), px(rand(260, 420)), "#ffffff", +f1(rand(0.14, 0.2)), (i % 3) + 1, Math.round(rand(26, 38)));
+  }
+  // Far: small and faint. Near: big and bright (fewer, so the songs stay clear).
+  type Flake = { r: number; opacity: number; fall: [number, number]; spin: [number, number] };
+  const flakes: Flake[] = [];
+  // Settings' short preview strip (2026-12-01, developer's request: "the same
+  // too"): the same falling flakes in their own columns, but sized for the
+  // strip and falling only its height (is-short), so they're always in view.
+  const short = height < 200;
+  if (short) {
+    for (let i = 0; i < 7; i++) flakes.push({ r: height * (i % 2 ? rand(0.1, 0.14) : rand(0.18, 0.24)), opacity: i % 2 ? 0.55 : 0.95, fall: [7, 11], spin: [20, 34] });
+  }
+  if (!short) for (let i = 0; i < n(4); i++) flakes.push({ r: Math.min(px(rand(8, 15)), 40), opacity: +f1(rand(0.45, 0.6)), fall: [36, 50], spin: [50, 80] });
+  if (!short) for (let i = 0; i < n(2); i++) flakes.push({ r: Math.min(px(rand(24, 42)), 120), opacity: 0.95, fall: [20, 30], spin: [36, 60] });
+  // No two flakes ever overlap (2026-12-01, developer's request): each one
+  // falls straight down in a column of its own (flakeLanes), and wireSky keeps
+  // it in that column when it starts again from the top.
+  const lanes = flakeLanes(flakes.map((f) => f.r), px(680));
+  flakes.forEach(({ opacity, fall, spin }, i) => {
+    const { r, lo, hi } = lanes[i];
+    html +=
+      `<span class="prism-pl-snow is-flake${short ? " is-short" : ""}" data-lo="${f1(lo)}" data-hi="${f1(hi)}" style="left:${f1(rand(lo, hi))}%;top:${Math.round(-2 * r)}px;width:${Math.round(2 * r)}px;height:${Math.round(2 * r)}px;margin-left:${Math.round(-r)}px;--o:${opacity};--x:0px;${short ? `--fall:${Math.round(height + 2 * r)}px;` : ""}${timing(fall[0], fall[1])}">` +
+      `<span class="prism-pl-flakespin" style="--s:${f1(rand(spin[0], spin[1]))}s${Math.random() < 0.5 ? ";animation-direction:reverse" : ""}">` +
+      `<svg viewBox="-50 -50 100 100" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">${snowflakeSvg(50, pick(SNOWFLAKE_KINDS), pick(SNOWFLAKE_COLOURS))}</svg></span></span>`;
+  });
+  // Frost on the edges of the window (2026-12-01, developer's request): a
+  // still layer in front of the flakes, misty white that fades in towards
+  // the edges, like frost creeping in from a window frame.
+  const frost = Math.round(Math.max(18, Math.min(px(70), 150)) * (short ? 0.4 : 1));
+  html +=
+    `<span class="prism-pl-frost" style="inset:0;box-shadow:inset 0 0 ${frost}px ${Math.round(frost / 3)}px rgba(226,236,255,.2);` +
+    `background:radial-gradient(ellipse at center,transparent 58%,rgba(220,232,255,.07) 80%,rgba(232,240,255,.16) 100%)"></span>`;
+  if (!short) html += frostWriting(px);
+  return { background: "linear-gradient(180deg, #0f1434 0%, #1a2050 55%, #283068 100%)", html };
+}
+
+// "let it snow" written with a finger on the frosted window, top right
+// (2026-12-01, developer's pick: mockup "A"'s words in mockup "C"'s lettering).
+// A patch of heavier frost in the corner; the words are a soft-edged hole in
+// it (an SVG mask, blurred once: nothing here moves), the wiped glass dark and
+// soft-edged like the mockup's "winter" (no rim, no drips: developer's call). The lettering is the system's
+// handwriting font (Segoe Script on Windows; Bradley Hand / Snell Roundhand
+// on macOS, then any cursive font).
+function frostWriting(px: (size: number) => number): string {
+  const W = Math.round(Math.min(680, Math.max(340, px(270)))), H = Math.round(W * 0.5);
+  const size = Math.round(W * 0.095), cx = W * 0.6, cy = H * 0.52, turn = -7;
+  const text = (attrs: string) =>
+    `<text x="${f1(cx)}" y="${f1(cy)}" font-family="'Segoe Script','Bradley Hand','Snell Roundhand',cursive" font-size="${size}" text-anchor="middle" transform="rotate(${turn} ${f1(cx)} ${f1(cy)})" ${attrs}>let it snow</text>`;
+  return (
+    `<span style="right:0;top:0;width:${W}px;height:${H}px">` +
+    `<svg viewBox="0 0 ${W} ${H}" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><defs>` +
+    `<radialGradient id="prism-fw-frost" cx="1" cy="0" r="1"><stop offset="0" stop-color="#e8f0ff" stop-opacity=".62"/><stop offset=".6" stop-color="#e2ecff" stop-opacity=".32"/><stop offset="1" stop-color="#e2ecff" stop-opacity="0"/></radialGradient>` +
+    `<filter id="prism-fw-soft" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="${f1(size * 0.022)}"/></filter>` +
+    `<mask id="prism-fw-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>` +
+    `<g filter="url(#prism-fw-soft)">${text(`fill="#000" stroke="#000" stroke-width="${f1(size * 0.11)}" stroke-linejoin="round"`)}</g></mask></defs>` +
+    `<rect width="${W}" height="${H}" fill="url(#prism-fw-frost)" mask="url(#prism-fw-mask)"/>` +
+    // The wiped glass is wet: a touch darker than the sky around it.
+    `<g filter="url(#prism-fw-soft)" opacity=".6">${text(`fill="#0c1030" stroke="#0c1030" stroke-width="${f1(size * 0.1)}" stroke-linejoin="round"`)}</g>` +
+    `</svg></span>`
+  );
+}
+
+// Columns for Frosted snowflakes, so no two flakes ever overlap: the width is
+// cut into one column per flake (in a shuffled order), each as wide as its
+// flake plus an even share of the room left over. Flakes shrink if they don't
+// all fit. Returns each flake's (maybe smaller) radius and the range its
+// CENTRE may take, in % of the width. PURE (random injectable): tested.
+export function flakeLanes(radii: number[], width: number, random: () => number = Math.random): { r: number; lo: number; hi: number }[] {
+  const order = radii.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const total = radii.reduce((sum, r) => sum + 2 * r, 0);
+  const shrink = Math.min(1, (0.92 * width) / Math.max(1, total));
+  const slack = (width - total * shrink) / Math.max(1, radii.length);
+  const lanes: { r: number; lo: number; hi: number }[] = new Array(radii.length);
+  let x = 0;
+  for (const i of order) {
+    const r = radii[i] * shrink, laneW = 2 * r + slack;
+    lanes[i] = { r, lo: ((x + r) / width) * 100, hi: ((x + laneW - r) / width) * 100 };
+    x += laneW;
+  }
+  return lanes;
+}
+
+// Colours for a row of bulbs: random, but never the same as the bulb before.
+export function bulbColours(count: number, palette: string[], random: () => number = Math.random): string[] {
+  const colours: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const choices = palette.filter((c) => c !== colours[i - 1]);
+    colours.push(choices[Math.floor(random() * choices.length)]);
+  }
+  return colours;
+}
+
+// "Fairy lights" (developer's pick 2026-11-30): two strings of soft pastel
+// bulbs draped across the top (a random third string was dropped 2026-12-01,
+// developer's request), each bulb hanging at its own angle and twinkling on
+// its own, never the same colour as its neighbour, with blurred bokeh
+// scattered over the whole sky.
+function fairyLightsSky(n: (count: number) => number, px: (size: number) => number): { background: string; html: string } {
+  const BULBS = ["#ffb3c8", "#b5f0d8", "#ffe2a0", "#b8d8ff", "#d8c4ff"];
+  const BOX_H = 300; // the wires' box (1000 x 300 units) ...
+  const areaH = px(300); // ... is this many px tall, across the full width
+  let html = "";
+  // Bokeh: soft blurred lights, slowly brightening and dimming. Most crowd
+  // the top half round the strings; a few stray lower down (developer's
+  // request 2026-12-01).
+  for (let i = 0; i < n(14); i++) {
+    const size = px(rand(14, 50));
+    const top = Math.random() < 0.88 ? rand(-5, 50) : rand(50, 98);
+    html +=
+      `<span class="prism-pl-bokeh" style="left:${f1(rand(-3, 100))}%;top:${f1(top)}%;width:${size}px;height:${size}px;margin:${-size / 2}px;--o:${f1(rand(0.1, 0.22))};${timing(5, 10)}">` +
+      `<span class="prism-still" style="border-radius:50%;background:${pick(BULBS)};filter:blur(${Math.round(size / 7)}px)"></span></span>`;
+  }
+  // Two strings. Units: the 1000 x 300 box.
+  const strings = [lightString(rand(8, 22), 38, 46, 42), lightString(rand(92, 112), 40, 48, 42)];
+  html +=
+    `<span style="left:0;top:0;width:100%;height:${areaH}px">` +
+    `<svg viewBox="0 0 1000 ${BOX_H}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">` +
+    `<g fill="none" stroke="#5a4a78" stroke-width="1.2" vector-effect="non-scaling-stroke">${strings.map((s) => `<path d="${s.d}"/>`).join("")}</g></svg></span>`;
+  const bulbW = Math.max(7, px(8)), bulbH = Math.round(bulbW * 1.4);
+  for (const s of strings) {
+    const colours = bulbColours(s.bulbs.length, BULBS);
+    for (const [i, { x, y, angle }] of s.bulbs.entries()) {
+      const colour = colours[i];
+      const twinkle = Math.random() < 0.6;
+      html +=
+        `<span class="prism-pl-bulb${twinkle ? " is-twinkling" : ""}" style="left:${f1(x / 10)}%;top:${f1((y / BOX_H) * areaH)}px;width:${bulbW}px;height:${bulbH}px;margin-left:${f1(-bulbW / 2)}px;rotate:${angle}deg;` +
+        `background:${colour};box-shadow:0 0 ${bulbW + 2}px ${Math.round(bulbW / 2.5)}px ${colour}88;${twinkle ? timing(1.8, 4.4) : ""}"></span>`;
+    }
+  }
+  return { background: "linear-gradient(180deg, #1d1433 0%, #2e1f4a 60%, #3d2550 100%)", html };
+}
+
 // Petal shapes for Blossom canopy (masks in NEW_SKY_CSS).
 const PETAL_SHAPES = ["plain", "notched", "notched", "oval"];
 
@@ -312,9 +524,11 @@ export function wireSky(sky: HTMLElement): void {
       el.style.setProperty("--a", a);
     })
   );
-  sky.querySelectorAll<HTMLElement>(".prism-pl-petal").forEach((el) =>
+  sky.querySelectorAll<HTMLElement>(".prism-pl-petal, .prism-pl-snow").forEach((el) =>
     el.addEventListener("animationiteration", () => {
-      el.style.left = `${f1(rand(0, 98))}%`;
+      // Frosted snowflakes stay in their own column (flakeLanes).
+      const { lo, hi } = el.dataset;
+      el.style.left = lo && hi ? `${f1(rand(+lo, +hi))}%` : `${f1(rand(0, 98))}%`;
     })
   );
 }
@@ -401,4 +615,20 @@ export const NEW_SKY_CSS = `
 @keyframes prism-pl-sway { 0%, 100% { transform: rotate(-4deg) translateX(-3px); } 50% { transform: rotate(4deg) translateX(3px); } }
 .prism-pl-petal { border-radius: 70% 0 70% 0; will-change: transform; animation: prism-pl-fall var(--d) var(--l) linear infinite; }
 @keyframes prism-pl-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 8% { opacity: var(--o, 1); } 100% { transform: translate(var(--x), 100vh) rotate(var(--rot)); opacity: 0; } }
+/* Snow (Frosted snowflakes): flakes falling from above the top to past the bottom. */
+.prism-pl-snow { top: -12px; border-radius: 50%; background: #fff; opacity: 0; will-change: transform; animation: prism-pl-snow var(--d) var(--l) linear infinite; }
+/* Frosted snowflakes: a falling flake that turns slowly (the SVG inside is still). */
+.prism-pl-snow.is-flake { background: none; border-radius: 0; }
+/* In Settings' short strip the flakes fall only the strip's height (--fall). */
+.prism-pl-snow.is-short { animation-name: prism-pl-snowshort; }
+@keyframes prism-pl-snowshort { 0% { transform: translateY(0); opacity: 0; } 12% { opacity: var(--o); } 88% { opacity: var(--o); } 100% { transform: translateY(var(--fall)); opacity: 0; } }
+.prism-pl-flakespin { inset: 0; animation: prism-pl-flakespin var(--s) linear infinite; }
+@keyframes prism-pl-flakespin { to { transform: rotate(360deg); } }
+@keyframes prism-pl-snow { 0% { transform: translate(0, 0); opacity: 0; } 6% { opacity: var(--o); } 92% { opacity: var(--o); } 100% { transform: translate(var(--x), calc(100vh + 24px)); opacity: 0; } }
+/* Fairy lights: bulbs (a dark cap on top), some twinkling, and soft bokeh. */
+.prism-pl-bulb { transform-origin: 50% 0; border-radius: 45% 45% 50% 50% / 40% 40% 60% 60%; border-top: 2px solid #3a2f55; }
+.prism-pl-bulb.is-twinkling { animation: prism-pl-bulb var(--d) var(--l) ease-in-out infinite; }
+@keyframes prism-pl-bulb { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+.prism-pl-bokeh { opacity: var(--o); animation: prism-pl-bokeh var(--d) var(--l) ease-in-out infinite; }
+@keyframes prism-pl-bokeh { 0%, 100% { opacity: calc(var(--o) * 0.4); } 50% { opacity: var(--o); } }
 `;

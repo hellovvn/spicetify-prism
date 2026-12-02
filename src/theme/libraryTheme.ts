@@ -11,6 +11,7 @@
 // src/ui/libraryTheme.ts. Class names and keyframes live there.
 
 import type { PlaylistThemeId } from "./playlistTheme";
+import { SNOWFLAKE_COLOURS, SNOWFLAKE_KINDS, snowflakeSvg } from "./snowflake";
 
 type Theme = Exclude<PlaylistThemeId, "none">;
 
@@ -43,6 +44,16 @@ const NEWER_PANELS: Partial<Record<Theme, string>> = {
   blossom:
     "radial-gradient(140% 35% at 50% 0%, #f6a6c833, transparent 70%), radial-gradient(80% 25% at 10% 5%, #ffd0e224, transparent 70%), " +
     "linear-gradient(180deg, #3a2049, #301a3e 60%, #2b1838)",
+  // Winter pair (2026-11-30): a night sky with the city's warm haze at the
+  // bottom; a plum night with soft bulb glows here and there.
+  fairylights:
+    "radial-gradient(40% 14% at 15% 8%, #ffe2a026, transparent 70%), radial-gradient(40% 14% at 80% 30%, #ffb3c822, transparent 70%), " +
+    "radial-gradient(40% 14% at 30% 70%, #b5f0d81c, transparent 70%), linear-gradient(180deg, #1d1433, #261a3e 60%, #2e1f4a)",
+  // Frosted snowflakes ("Icy night", 2026-12-01): the page's icy-blue night
+  // with a moon glow at the top and soft icy glows.
+  snowflakes:
+    "radial-gradient(60% 18% at 80% 6%, #e4ecff22, transparent 70%), radial-gradient(60% 20% at 20% 40%, #9fc4ff18, transparent 70%), " +
+    "radial-gradient(60% 18% at 50% 85%, #c9b8ff18, transparent 70%), linear-gradient(180deg, #0f1434, #1a2050 60%, #283068)",
 };
 const NEWER_ROWS: Partial<Record<Theme, string>> = {
   twilight: "linear-gradient(100deg, #21143d, #33195a 60%, #4d2270)",
@@ -51,6 +62,8 @@ const NEWER_ROWS: Partial<Record<Theme, string>> = {
   milkyway: "linear-gradient(180deg, #0b1029, #161c48)",
   rain: "linear-gradient(180deg, #1f2340, #2d2552)",
   blossom: "linear-gradient(180deg, #6a3462, #4a2650)",
+  fairylights: "linear-gradient(180deg, #2a1d45, #3d2550)",
+  snowflakes: "linear-gradient(180deg, #161c44, #232a5e)",
 };
 
 // The panel's still background (a CSS background value).
@@ -130,6 +143,69 @@ export function rowSkyHtml(theme: Theme, random: Random = Math.random): string {
     html +=
       `<span class="prism-lib-wtrail" style="left:${runnerLeft}%;${runnerTiming}"></span>` +
       `<span class="prism-lib-wdrop prism-lib-wrunner" style="left:${runnerLeft}%;width:8px;height:10px;${lumpy()};${runnerTiming}"></span>`;
+    return html;
+  }
+  if (theme === "fairylights") {
+    // The playlist sky's string in small (2026-12-01, developer's request):
+    // deep, even U loops between hooks, capped pastel bulbs hanging along the
+    // wire (most twinkle), never the same colour twice in a row. The wire is
+    // drawn in a 100 x 20 box stretched across the row, 26px tall, mid-row.
+    const BULBS = ["#ffb3c8", "#b5f0d8", "#ffe2a0", "#b8d8ff", "#d8c4ff"];
+    const BOX_TOP = 15, PX = 26 / 20; // px above the row's middle; px per box unit
+    // Points along the loops (hooks + three per dip), then a smooth curve
+    // through them (quadratic curves between midpoints, like the playlist
+    // sky's lightString), so the tops round off instead of meeting in a point.
+    const pts: [number, number][] = [];
+    let hx = -6, hy = 2 + rand(-0.5, 0.5);
+    while (hx < 106) {
+      const nx = hx + rand(25, 29), ny = 2 + rand(-0.5, 0.5), sag = rand(13, 14.5);
+      pts.push([hx, hy]);
+      for (const t of [0.25, 0.5, 0.75]) pts.push([hx + (nx - hx) * t, hy + (ny - hy) * t + Math.sin(t * Math.PI) * sag]);
+      hx = nx; hy = ny;
+    }
+    pts.push([hx, hy]);
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`, bulbs = "", prevColour = "";
+    let start = pts[0], walked = 0, next = 2;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const c = pts[i], end: [number, number] = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+      d += `Q${c[0].toFixed(1)} ${c[1].toFixed(1)} ${end[0].toFixed(1)} ${end[1].toFixed(1)}`;
+      let prev = start;
+      for (let k = 1; k <= 16; k++) {
+        const t = k / 16, u = 1 - t;
+        const x = u * u * start[0] + 2 * u * t * c[0] + t * t * end[0], y = u * u * start[1] + 2 * u * t * c[1] + t * t * end[1];
+        walked += Math.hypot(x - prev[0], ((y - prev[1]) * PX) / 4); // in % of a ~400px row: 1 unit across = 4px, down = PX px
+        prev = [x, y];
+        if (walked < next) continue;
+        next = walked + 5.2;
+        if (x < 1 || x > 99) continue;
+        const choices = BULBS.filter((col) => col !== prevColour);
+        const colour = choices[Math.floor(rand(0, choices.length))];
+        prevColour = colour;
+        const twinkle = rand(0, 1) < 0.6;
+        bulbs += `<span class="prism-lib-bulb${twinkle ? " is-twinkling" : ""}" style="left:${x.toFixed(1)}%;top:calc(50% - ${(BOX_TOP - y * PX).toFixed(1)}px);rotate:${Math.round(rand(-25, 25))}deg;background:${colour};box-shadow:0 0 7px 2px ${colour}88;${twinkle ? timing(1.8, 4.4) : ""}"></span>`;
+      }
+      start = end;
+    }
+    return (
+      veil(10, 30, 40, "#ffe2a033", 8, -2) + veil(60, 20, 40, "#ffb3c833", 10, -6) +
+      `<span class="prism-lib-wire"><svg viewBox="0 0 100 20" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="#6a5a88" stroke-width="1" vector-effect="non-scaling-stroke"/></svg></span>` +
+      bulbs
+    );
+  }
+  if (theme === "snowflakes") {
+    // Icy glows and little one-piece frosted snowflakes falling through the
+    // row while they turn (2026-12-01, developer's request; they used to turn
+    // in place). Each falls in its own column, like the page's, so none overlap.
+    let html = veil(5, 30, 40, "#9fc4ff33", 9, -2) + veil(55, 25, 45, "#e4ecff2a", 11, -6);
+    for (let i = 0; i < 6; i++) {
+      const size = Math.round(rand(11, 18));
+      const kind = SNOWFLAKE_KINDS[i % SNOWFLAKE_KINDS.length];
+      const fall = rand(6, 10);
+      html +=
+        `<span class="prism-lib-flakefall" style="left:${(8 + i * 16 + rand(-3, 3)).toFixed(1)}%;width:${size}px;height:${size}px;top:-${size}px;--d:${fall.toFixed(1)}s;--l:${(-rand(0, fall)).toFixed(1)}s">` +
+        `<span class="prism-lib-flake" style="--d:${rand(16, 28).toFixed(1)}s">` +
+        `<svg viewBox="-50 -50 100 100">${snowflakeSvg(50, kind, SNOWFLAKE_COLOURS[i % SNOWFLAKE_COLOURS.length], random)}</svg></span></span>`;
+    }
     return html;
   }
   if (theme === "blossom") {
