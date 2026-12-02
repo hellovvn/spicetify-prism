@@ -24,8 +24,8 @@ is made of, and give Spotify a softer, twilight look. Prism is a free
 
 ## Your music, judged song by song
 
-Prism works from your own library and looks at each song on its own: its Last.fm genre and mood
-tags, its tempo and key, and the mood of its lyrics, not just the artist's genre.
+Prism works from your own library and looks at each song on its own: its genres (from
+MusicBrainz), its tempo and key, and the mood of its lyrics, not just the artist's genre.
 [How songs are matched](how-it-works.html).
 
 It only writes to Spotify when you click a button that says so, and it never deletes playlists or
@@ -34,4 +34,4 @@ removes songs. [What Prism changes](what-prism-changes.html).
 ## Get started
 
 [Install Prism](install.html) in one step on Windows, or three steps on any system.
-No Last.fm account needed.
+No accounts or keys needed.

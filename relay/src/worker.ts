@@ -1,10 +1,11 @@
 // Prism's report relay (Cloudflare Worker).
 // Prism sends POST /report with a ReportInput (JSON). The relay checks it, applies the
 // rate limits, and opens a GitHub issue as the "prism-reports" GitHub App.
-// GET /lastfm-key hands out Prism's own Last.fm API key (secret LASTFM_APP_KEY), so new
-// users need no key of their own and the key can be swapped without a Prism release.
-// It also counts distinct callers per day, anonymously (src/usage.ts); GET /usage reads the
-// counts with the STATS_TOKEN secret.
+// GET /hello is Prism's once-per-start hello: it counts distinct callers per day,
+// anonymously (src/usage.ts); GET /usage reads the counts with the STATS_TOKEN secret.
+// GET /lastfm-key handed out Prism's shared Last.fm key until 2026-12-01 (Last.fm's API
+// went paid and Prism stopped using it). Old installs still call it once per start, so
+// it still COUNTS them, but answers 410 Gone with no key.
 // POST /features takes Prism's anonymous daily feature counts (src/features.ts); /usage
 // returns those too.
 // The App's private key lives ONLY here (Cloudflare secret GITHUB_PRIVATE_KEY), never in Prism.
@@ -31,8 +32,6 @@ interface Env {
   /** "off" turns reporting off without a redeploy of Prism. */
   REPORTS_ENABLED?: string;
   GITHUB_PRIVATE_KEY: string;
-  /** Prism's own Last.fm API key (read-only methods only). Unset = /lastfm-key answers 503. */
-  LASTFM_APP_KEY?: string;
   /** Secret for GET /usage (Authorization: Bearer <token>). Unset = /usage answers 404. */
   STATS_TOKEN?: string;
   LIMITS: KV;
@@ -55,13 +54,10 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     const url = new URL(request.url);
-    if (url.pathname === "/lastfm-key") {
+    if (url.pathname === "/hello" || url.pathname === "/lastfm-key") {
       if (request.method !== "GET") return reply(405, { ok: false, error: "Use GET." }, cors);
-      const key = (env.LASTFM_APP_KEY ?? "").trim();
-      if (!key) return reply(503, { ok: false, error: "No shared Last.fm key set up." }, cors);
       // Anonymous daily count (src/usage.ts), finished after the reply so it never slows Prism.
-      // The pepper must stay secret (the Last.fm key is handed out), so it is STATS_TOKEN;
-      // without it nothing is counted.
+      // The pepper must stay secret, so it is STATS_TOKEN; without it nothing is counted.
       const pepper = (env.STATS_TOKEN ?? "").trim();
       if (pepper && ctx) {
         const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
@@ -71,8 +67,10 @@ export default {
           ),
         );
       }
-      // Cached for an hour by the browser; Prism asks once per Spotify start anyway.
-      return reply(200, { ok: true, key }, { ...cors, "Cache-Control": "public, max-age=3600" });
+      if (url.pathname === "/lastfm-key") {
+        return reply(410, { ok: false, error: "Prism no longer uses Last.fm. Update Prism." }, cors);
+      }
+      return new Response(null, { status: 204, headers: { ...cors, "Cache-Control": "no-store" } });
     }
     if (url.pathname === "/usage") {
       if (!isUsageAuthorized(request.headers.get("Authorization"), env.STATS_TOKEN)) {

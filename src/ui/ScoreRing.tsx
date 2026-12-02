@@ -4,12 +4,28 @@
 
 import React from "react";
 
-export function ScoreRing({ score, label = "match", testId = "preview-score" }: { score: number; label?: string; testId?: string }) {
+// partial = a rough guess (no genres to compare, mood + tempo + key only):
+// the same ring at half strength, the Tone ring's "faded ring" (docs/ui-elements.md).
+export function ScoreRing({
+  score,
+  label = "match",
+  testId = "preview-score",
+  partial = false,
+}: {
+  score: number;
+  label?: string;
+  testId?: string;
+  partial?: boolean;
+}) {
   const r = 20;
   const round = 2 * Math.PI * r;
   const pct = Math.round(score * 100);
   return (
-    <svg width={52} height={52} viewBox="0 0 52 52" style={{ flexShrink: 0 }} data-prism={testId} role="img" aria-label={`${pct}% ${label}`}>
+    <svg
+      width={52} height={52} viewBox="0 0 52 52" style={{ flexShrink: 0, opacity: partial ? 0.5 : 1 }}
+      data-prism={testId} data-prism-partial={partial ? "true" : undefined} role="img"
+      aria-label={`${pct}% ${label}${partial ? " (rough guess)" : ""}`}
+    >
       <defs>
         <linearGradient id="prism-score-fill" x1="0" x2="1">
           <stop offset="0" stopColor="#cdb8ff" />

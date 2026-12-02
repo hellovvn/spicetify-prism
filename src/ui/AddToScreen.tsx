@@ -100,7 +100,7 @@ export function AddToScreen({ song: initialSong, playing, find, add, describeErr
 
       {result && !result.tagged && (
         <p className="prism-notice" role="status" data-prism="addto-untagged">
-          Last.fm has no genre tags for this song, so Prism can't tell which playlists it fits.
+          MusicBrainz has no genres for this song, so Prism can't tell which playlists it fits.
         </p>
       )}
       {result && result.tagged && result.fits.length === 0 && (

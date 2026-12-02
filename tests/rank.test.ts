@@ -26,15 +26,25 @@ const seed = {
 };
 
 describe("rankSongs", () => {
-  test("best match first; songs with no shared tags are left out and counted", () => {
+  test("best match first; songs with genres but none shared are left out and counted", () => {
     const { matches, noMatch } = rankSongs(seed, [
       song("a", "Only Dark", "X", [t("dark")]),
       song("b", "Both", "Y", [t("r&b"), t("dark")]),
       song("c", "Country", "Z", [t("country")]),
       song("d", "No Tags", "W", []),
     ]);
-    expect(matches.map((s) => s.name)).toEqual(["Both", "Only Dark"]);
-    expect(noMatch).toBe(2);
+    // "No Tags" is a rough guess (tempo + key only, at half value): it stays,
+    // but below the songs that really share a genre.
+    expect(matches.map((s) => s.name)).toEqual(["Both", "Only Dark", "No Tags"]);
+    expect(matches[2].match.partial).toBe(true);
+    expect(noMatch).toBe(1);
+  });
+
+  test("a rough guess with nothing to go on (no tempo, key or mood) is left out", () => {
+    const bare = { ...song("e", "Bare", "V", []), audio: null };
+    const { matches, noMatch } = rankSongs(seed, [bare]);
+    expect(matches).toEqual([]);
+    expect(noMatch).toBe(1);
   });
 
   test("the seed itself is never a candidate (it goes first anyway)", () => {

@@ -12,7 +12,7 @@ export function playlistUriFromPath(path: string | undefined): string | null {
 // The ring: a faint full circle, a lavender-to-pink arc for the score, and
 // the % in the middle (the same look as Grow's score ring, smaller).
 // null = not scored: a dashed ring with "–". partial = a rough guess (no
-// Last.fm tags, mood + tempo only): the same ring at half strength.
+// genres, mood + tempo only): the same ring at half strength.
 // Under DRIFT_BELOW (a song that drifts from the tone) the ring turns grey;
 // the song's row itself stays as it is.
 export function ringSvg(score: number | null, partial = false): string {

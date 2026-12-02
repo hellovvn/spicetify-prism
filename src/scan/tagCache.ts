@@ -1,29 +1,40 @@
-// Remembers each song's cleaned tags, so the NEXT scan skips Last.fm for it.
-// The first scan of a big library takes minutes; repeat scans take seconds.
+// Remembers each song's cleaned genre labels, so the NEXT scan skips the
+// lookup for it. The first scan of a big library takes minutes (about one song
+// per second); repeat scans take seconds.
 //
 // PURE: it only turns data into JSON text and back. Saving that text in
 // Spotify's storage happens in src/storage.ts. Unit-tested in tests/tagCache.test.ts.
 //
 // Two ways an entry goes stale:
-//  - AGE: Last.fm tags slowly change, so entries expire after MAX_AGE_DAYS.
-//  - RULES: if we change the cleanup rules (like adding country names in 4c),
-//    old entries were cleaned with the old rules. Bumping CACHE_VERSION
-//    throws the whole cache away so everything is re-fetched and re-cleaned.
+//  - AGE: genres hardly change, so found labels last MAX_AGE_DAYS (180). A song
+//    with NO labels is checked again sooner (EMPTY_MAX_AGE_DAYS, 30): someone
+//    may have added it to MusicBrainz in the meantime.
+//  - RULES: if we change the source or the cleanup rules, old entries are wrong.
+//    Bumping CACHE_VERSION throws the whole cache away so everything is
+//    looked up again.
 
 import type { SourcedTag } from "../tags/combineTags";
 
 // History: 2 = title-word tags dropped + spelling/plural variants merged.
-export const CACHE_VERSION = 2;
-const MAX_AGE_DAYS = 30;
+//          3 = MusicBrainz/ListenBrainz instead of Last.fm (2026-12-01): every
+//              song is judged by the same source from the start.
+export const CACHE_VERSION = 3;
+export const MAX_AGE_DAYS = 180;
+export const EMPTY_MAX_AGE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CachedTags {
   tags: SourcedTag[];
-  matchedTitle: string | null; // null = no song-level tags were found
+  matchedTitle: string | null; // null = the song wasn't found
 }
 
 interface Entry extends CachedTags {
   at: number; // when it was saved (milliseconds since 1970, like Date.now())
+}
+
+function isFresh(entry: Entry, now: number): boolean {
+  const days = entry.tags.length > 0 ? MAX_AGE_DAYS : EMPTY_MAX_AGE_DAYS;
+  return now - entry.at <= days * DAY_MS;
 }
 
 export class TagCache {
@@ -46,7 +57,7 @@ export class TagCache {
 
   get(uri: string, now: number): CachedTags | null {
     const entry = this.entries.get(uri);
-    if (!entry || now - entry.at > MAX_AGE_DAYS * DAY_MS) return null;
+    if (!entry || !isFresh(entry, now)) return null;
     return { tags: entry.tags, matchedTitle: entry.matchedTitle };
   }
 
@@ -62,7 +73,7 @@ export class TagCache {
   toJSON(now: number): string {
     const fresh: Record<string, Entry> = {};
     this.entries.forEach((entry, uri) => {
-      if (now - entry.at <= MAX_AGE_DAYS * DAY_MS) fresh[uri] = entry;
+      if (isFresh(entry, now)) fresh[uri] = entry;
     });
     return JSON.stringify({ version: CACHE_VERSION, entries: fresh });
   }

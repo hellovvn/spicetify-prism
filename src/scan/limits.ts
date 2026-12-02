@@ -1,6 +1,7 @@
 // Speed limits for scanning. Unit-tested in tests/limits.test.ts.
 //
-// Last.fm doesn't publish a hard limit, but asks apps to stay around 5
+// (Was written for Last.fm, ~5 requests per second; since 2026-12-01 genres
+// come from MusicBrainz, ~1 per second, see src/musicbrainz/client.ts.)
 // requests per second; going over gets error 29 ("rate limit exceeded").
 
 // Time, passed in so tests can use a fake clock instead of really waiting.

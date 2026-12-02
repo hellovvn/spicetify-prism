@@ -1,6 +1,6 @@
 // Blends a song's own tags with its artist's tags.
 //
-// Why: real data showed many songs (new or niche) have few or no Last.fm
+// Why: real data showed many songs (new or niche) have few or no
 // tags, but their artist usually does. Artist tags are broader (one artist,
 // many styles), so they count for LESS than the song's own tags, and each
 // tag remembers where it came from so the UI can say "via artist".
@@ -29,7 +29,7 @@ export interface CombineOptions {
 }
 
 // Tells the caller whether it's worth fetching artist tags at all, so we
-// don't spend a Last.fm request when the song is already well tagged.
+// don't blend in artist tags when the song is already well tagged.
 export function needsArtistTags(trackTags: CleanTag[], options: CombineOptions = {}): boolean {
   return trackTags.length < (options.minTrackTags ?? 3);
 }

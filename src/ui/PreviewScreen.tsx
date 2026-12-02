@@ -158,12 +158,12 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
   const newStatusText = () => {
     if (newCount === "off") return "Only songs from your playlists";
     if (newState === "loading") {
-      if (!newProgress.total) return <><span className="prism-star-icon" aria-hidden="true" /> Looking for similar songs…</>;
+      if (!newProgress.total) return <><span className="prism-star-icon" aria-hidden="true" /> Looking at similar artists…</>;
       // The standard progress bar (docs/ui-elements.md), sized for this row.
       const percent = Math.round((newProgress.done / newProgress.total) * 100);
       return (
         <span style={styles.newLoading}>
-          <span><span className="prism-star-icon" aria-hidden="true" /> Looking for similar songs…</span>
+          <span><span className="prism-star-icon" aria-hidden="true" /> Looking at similar artists…</span>
           <span
             className="prism-progress"
             style={styles.newBar}
@@ -202,7 +202,7 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
         onChange={() => setPicked(toggleInList(picked, song.uri))}
         className="prism-checkbox"
       />
-      <ScoreRing score={song.match.score} />
+      <ScoreRing score={song.match.score} partial={song.match.partial} />
       <span style={styles.rowText}>
         <span style={styles.name}>
           {song.name} <span style={styles.artist}>· {song.artists.join(", ")}</span>
@@ -507,12 +507,19 @@ function SideInfo({ audio, mood }: { audio: AudioAttributes | null; mood: MoodPr
 // e.g. "Score 82% · tags 90% (r&b, dark) · mood 70% · tempo 75% · key 80%"
 //      "98 BPM, G minor (6A) · Lyrics mood: heartbreak, dark"
 function breakdown(song: RankedSong): string {
-  const parts = [`Score ${percent(song.match.score)}`, `tags ${percent(song.match.tagScore)} (${song.match.matchedTags.join(", ")})`];
+  const parts = [
+    `Score ${percent(song.match.score)}`,
+    song.match.partial
+      ? "a rough guess: no genres to compare, so only mood, tempo and key"
+      : `tags ${percent(song.match.tagScore)} (${song.match.matchedTags.join(", ")})`,
+  ];
   parts.push(song.match.moodScore === null ? "mood unknown" : `mood ${percent(song.match.moodScore)}`);
   parts.push(song.match.bpmScore === null ? "tempo unknown" : `tempo ${percent(song.match.bpmScore)}`);
   parts.push(song.match.keyScore === null ? "key unknown" : `key ${percent(song.match.keyScore)}`);
   const newLine = song.newFind
-    ? `\nNew find: not in your library. Last.fm rates it ${percent(song.newFind.similarity)} similar to the seed.`
+    ? song.newFind.fansOf
+      ? `\nNew find: not in your library. Spotify says fans of ${song.newFind.fansOf} also like ${song.artists[0] ?? "this artist"}.`
+      : `\nNew find: not in your library, by the seed's own artist.`
     : "";
   return `${parts.join(" · ")}\n${formatAudio(song.audio)} · ${formatMood(song.mood)}${newLine}`;
 }

@@ -1,5 +1,5 @@
 // Anonymous daily user count for the relay.
-// Every Prism asks GET /lastfm-key once per Spotify start, so counting the distinct callers
+// Every Prism says GET /hello once per Spotify start (old installs: GET /lastfm-key), so counting the distinct callers
 // per UTC day gives "about N people opened Prism that day".
 // Privacy: the caller's IP is never stored. It is hashed together with the day and a secret
 // pepper, and that hash only lives for 2 days (just long enough not to count someone twice).

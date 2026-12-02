@@ -1,18 +1,15 @@
-// Settings: playlist theme, lyrics and side-panel switches, the optional Last.fm key,
-// feedback and About, split into sections with a side rail (layout "B", 2026-11-26).
+// Settings: playlist theme, lyrics and side-panel switches, feedback and About, split into sections with a side rail (layout "B", 2026-11-26).
 //
 // This is our first React component. A component is a function that returns
 // what to show (JSX, the HTML-like syntax below). When its "state" changes,
 // React calls the function again and updates the screen to match.
 
 import React from "react"; // Spicetify Creator maps this to Spotify's own React
-import { getOwnLastfmKey, setLastfmKey, clearLastfmKey, loadLyricsThemeSetting, saveLyricsThemeSetting, loadPanelStatsSetting, savePanelStatsSetting, loadPlaylistThemeSetting, savePlaylistThemeSetting, loadUsageSharingSetting, saveUsageSharingSetting, clearUsageCounts } from "../storage";
+import { loadLyricsThemeSetting, saveLyricsThemeSetting, loadPanelStatsSetting, savePanelStatsSetting, loadPlaylistThemeSetting, savePlaylistThemeSetting, loadUsageSharingSetting, saveUsageSharingSetting, clearUsageCounts } from "../storage";
 import { isUsageSharingOn } from "../usage/featureCounts";
 import { parsePlaylistTheme, PLAYLIST_THEMES, PLAYLIST_THEME_CHANGED_EVENT, type PlaylistThemeId } from "../theme/playlistTheme";
 import { isPanelStatsOn, PANEL_STATS_CHANGED_EVENT } from "./sidePanel";
 import { isLyricsThemeOn, LYRICS_THEME_CHANGED_EVENT } from "./lyricsTheme";
-import { testApiKey } from "../lastfm/client";
-import { LASTFM_KEY_GUIDE_URL } from "../lastfm/keyErrors";
 import { ThemeStrip } from "./ThemeStrip";
 import { kofiUrl } from "../support";
 import { version as PRISM_VERSION } from "../../package.json";
@@ -42,11 +39,12 @@ function RailIcon({ d }: { d: string[] }) {
 }
 
 // The Settings sections, in rail order (layout "B, side rail", developer's pick 2026-11-26).
-export type SettingsSection = "theme" | "look" | "lastfm" | "feedback" | "about";
+// (The "Last.fm" section, for an optional key of your own, was removed on
+// 2026-12-01 when Prism stopped using Last.fm.)
+export type SettingsSection = "theme" | "look" | "feedback" | "about";
 const SECTIONS: { id: SettingsSection; label: string; icon: string[] }[] = [
   { id: "theme", label: "Theme", icon: ["M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-1 3.7A1.5 1.5 0 0 1 12 21z", "M7.5 10.5h.01M12 7.5h.01M16.5 10.5h.01"] },
   { id: "look", label: "Lyrics and panel", icon: ["M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"] },
-  { id: "lastfm", label: "Last.fm", icon: ["M3 12V4h8l9 9-8 8z", "M7.5 8h.01"] },
   { id: "feedback", label: "Feedback", icon: ["M4 5h16v11H9l-5 4z"] },
   { id: "about", label: "About", icon: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 11v5M12 8h.01"] },
 ];
@@ -62,10 +60,10 @@ export interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ notice, onReport }: SettingsPanelProps) {
-  const { ButtonPrimary, ButtonSecondary } = Spicetify.ReactComponent;
+  const { ButtonSecondary } = Spicetify.ReactComponent;
 
-  // Which section shows. A notice is about the Last.fm key, so it opens that one.
-  const [section, setSectionState] = React.useState<SettingsSection>(notice ? "lastfm" : lastSection);
+  // Which section shows.
+  const [section, setSectionState] = React.useState<SettingsSection>(lastSection);
   function setSection(id: SettingsSection) {
     lastSection = id;
     setSectionState(id);
@@ -88,11 +86,6 @@ export function SettingsPanel({ notice, onReport }: SettingsPanelProps) {
 
   // useState(initial) returns [currentValue, functionToChangeIt].
   // Changing state makes React re-render this component.
-  const [key, setKey] = React.useState<string>(getOwnLastfmKey() ?? "");
-  // Whether the user's own key is saved (else Prism's shared key is used).
-  const [hasOwnKey, setHasOwnKey] = React.useState<boolean>(getOwnLastfmKey() !== null);
-  const [status, setStatus] = React.useState<string>("");
-  const [busy, setBusy] = React.useState<boolean>(false);
   // The lyrics switch: saved straight away, and an event tells the always-on
   // script (src/ui/lyricsTheme.ts) to add or remove the Prism lyrics look.
   const [lyricsOn, setLyricsOn] = React.useState<boolean>(isLyricsThemeOn(loadLyricsThemeSetting()));
@@ -124,37 +117,6 @@ export function SettingsPanel({ notice, onReport }: SettingsPanelProps) {
     savePlaylistThemeSetting(id);
     window.dispatchEvent(new Event(PLAYLIST_THEME_CHANGED_EVENT));
   }
-
-  async function onSave() {
-    const trimmed = key.trim();
-    if (!trimmed) {
-      setStatus("Please paste an API key first.");
-      return;
-    }
-    // Test the key BEFORE saving, so a typo is caught right away instead of
-    // causing a confusing error later.
-    setBusy(true);
-    setStatus("Testing key with Last.fm...");
-    const problem = await testApiKey(trimmed);
-    setBusy(false);
-
-    if (problem) {
-      setStatus(`Not saved. ${problem}`);
-      return;
-    }
-    setLastfmKey(trimmed);
-    setHasOwnKey(true);
-    setStatus("Key works and is saved.");
-    Spicetify.showNotification("Prism: Last.fm key saved");
-  }
-
-  function onClear() {
-    clearLastfmKey();
-    setKey("");
-    setHasOwnKey(false);
-    setStatus("Key removed. Prism's shared key is used again.");
-  }
-
 
   const sub = { color: "var(--spice-subtext)", fontSize: 13, margin: 0 } as const;
   const link = { color: "inherit", textDecoration: "underline" } as const;
@@ -263,58 +225,6 @@ export function SettingsPanel({ notice, onReport }: SettingsPanelProps) {
             </>
           )}
 
-          {section === "lastfm" && (
-            <>
-              <h3 className="prism-heading">Last.fm key</h3>
-              <p style={{ margin: 0 }}>
-                Prism uses Last.fm for song-level genre and mood tags. It works straight away with Prism's shared Last.fm key,
-                so you don't need to do anything.
-              </p>
-              <p style={sub} data-prism="lastfm-key-source">
-                {hasOwnKey ? "Using your own Last.fm key." : "Using Prism's shared Last.fm key."} You can add your own
-                (optional, for example if the shared one is busy). It is stored only in Spotify on this computer.
-              </p>
-              <input
-                type="password" // hides the key on screen, like a password field
-                value={key}
-                placeholder="Your own Last.fm API key (optional)"
-                // onChange runs on every keystroke; we copy the input's text into state.
-                onChange={(event) => setKey(event.target.value)}
-                className="prism-glass-input"
-                style={{ fontSize: 14 }}
-              />
-              {/* How to get a key: short steps instead of one long sentence. */}
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <p style={{ margin: 0 }}>
-                  1. Get a free API key at{" "}
-                  <a href="https://www.last.fm/api/account/create" target="_blank" rel="noreferrer" style={link}>
-                    last.fm/api/account/create
-                  </a>
-                </p>
-                <p style={{ margin: 0 }}>2. Paste the "API key" (not the "Shared secret") in the box above</p>
-                <p style={{ margin: 0 }}>3. Click Test & save</p>
-                <p style={{ ...sub, margin: "4px 0 0" }}>
-                  Want your own key? Here's a{" "}
-                  <a href={LASTFM_KEY_GUIDE_URL} target="_blank" rel="noreferrer" data-prism="lastfm-key-guide" style={link}>
-                    step-by-step guide
-                  </a>
-                  .
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                {/* Spotify's own buttons, so they match the rest of the app. */}
-                <ButtonPrimary buttonSize="sm" onClick={onSave} disabled={busy}>
-                  {busy ? "Testing..." : "Test & save"}
-                </ButtonPrimary>
-                <ButtonSecondary buttonSize="sm" onClick={onClear} disabled={busy}>
-                  Remove key
-                </ButtonSecondary>
-              </div>
-              {/* Only show the status line when there is something to say. */}
-              {status && <p style={{ margin: 0 }}>{status}</p>}
-            </>
-          )}
-
           {section === "feedback" && (
             <>
               <h3 className="prism-heading">Help make Prism better</h3>
@@ -354,16 +264,26 @@ export function SettingsPanel({ notice, onReport }: SettingsPanelProps) {
 
           {section === "about" && (
             <>
-              {/* Credit required by Last.fm's API terms ("credit Last.fm and include links"). Text only:
-                  their logo needs written approval. Developer's pick "A" (2026-11-25). */}
+              {/* Credit for the genre data: MusicBrainz's tags/genres are CC BY-NC-SA, so crediting them
+                  is required (and Prism stays non-commercial). Text only, no logos. Since 2026-12-01
+                  (before: Last.fm, developer's pick "A" for the placement, 2026-11-25). */}
               <h3 className="prism-heading">About</h3>
               <p style={sub} data-prism="prism-version">Prism {PRISM_VERSION}</p>
-              <p style={sub} data-prism="lastfm-credit">
-                Genre and mood tags and similar songs come from{" "}
-                <a href="https://www.last.fm/" target="_blank" rel="noreferrer" style={link}>
-                  Last.fm
+              <p style={sub} data-prism="genre-credit">
+                Genres come from{" "}
+                <a href="https://musicbrainz.org/" target="_blank" rel="noreferrer" style={link}>
+                  MusicBrainz
+                </a>{" "}
+                (via{" "}
+                <a href="https://listenbrainz.org/" target="_blank" rel="noreferrer" style={link}>
+                  ListenBrainz
                 </a>
-                . Tempo, key and lyrics come from Spotify. Prism isn't made by or connected to Last.fm or Spotify.
+                ), shared by their contributors under{" "}
+                <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noreferrer" style={link}>
+                  CC BY-NC-SA 3.0
+                </a>
+                . Tempo, key, lyrics and similar artists come from Spotify. Prism isn't made by or connected to MusicBrainz,
+                ListenBrainz or Spotify.
               </p>
               {/* Support button (developer's pick "A", 2026-11-25): the standard glass button as a plain
                   link to Ko-fi (opens in the browser). Hidden until KOFI_USERNAME is set in src/support.ts. */}

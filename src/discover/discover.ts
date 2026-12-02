@@ -1,27 +1,19 @@
-// DISCOVER (build plan 14e): "new finds" for a Grow playlist. Songs similar to
-// the seed that are NOT in the user's library, from Last.fm's similar songs,
-// then found on Spotify. They only ever go into the NEW playlist.
+// DISCOVER (build plan 14e): "new finds" for a Grow playlist. Songs that fit
+// the seed but are NOT in the user's library. They only ever go into the NEW
+// playlist.
 //
-// This file is the PURE part (tested in tests/discover.test.ts): choosing
-// which similar songs to look up, matching Spotify's search results, and the
-// count chips. The network part is findNewSongs in src/flow.ts.
+// Since 2026-12-01 (Last.fm's API went paid) they come from SPOTIFY: the seed
+// artist's "Fans also like" artists and their top songs, plus the seed artist's
+// own top songs. Each candidate's ARTIST genres (MusicBrainz) must share a kept
+// chip, like every Prism song. (Before: Last.fm's similar songs.)
 //
-// Spike (2026-11-23, 6 seeds): Last.fm gave 30 similar songs for every seed,
-// 118/120 were found on Spotify, ~6% were already in the library. The top
-// 1-3 were usually the seed's own artist, so songs per artist are capped.
+// This file is the PURE part (tested in tests/discover.test.ts): turning
+// artists into candidates, choosing which to keep, and the count chips. The
+// network part is findNewSongs in src/flow.ts.
 
-import { removeFeatures, removeVersionMarkers } from "../tags/titleVariants";
 import { songKey, type RankedSong } from "../scoring/rank";
 
-// One song from Last.fm's track.getSimilar (or the artist fallback).
-// match = Last.fm's similarity, 0..1 (1 = most similar).
-export interface SimilarSong {
-  name: string;
-  artist: string;
-  match: number;
-}
-
-// One Spotify search result (a track).
+// One Spotify song (a track), with its cover when Spotify gives one.
 export interface FoundTrack {
   uri: string;
   name: string;
@@ -30,11 +22,46 @@ export interface FoundTrack {
   coverSmall?: string;
 }
 
-export const MAX_PER_ARTIST = 2; // variety: at most 2 new finds by one artist
-export const MAX_CANDIDATES = 50; // similar songs looked up (tags + Spotify search); was 40 until 2026-11-26
-export const SIMILAR_ASKED = 80; // similar songs asked from Last.fm per seed song, so ~50 are left after the filters
+// A possible new find. match = how close its artist is to the seed artist,
+// 0..1 (1 = the seed's own artist; then Spotify's related-artists order).
+// fansOf = the seed artist it came from (null = by the seed artist itself).
+export interface SimilarSong {
+  name: string;
+  artist: string;
+  match: number;
+  track: FoundTrack;
+  fansOf: string | null;
+}
 
-// Which similar songs to look up, most similar first: not the seed, not a
+// One artist's top songs, ready to become candidates.
+export interface ArtistSongs {
+  artist: string; // the name new finds are counted by (MAX_PER_ARTIST)
+  tracks: FoundTrack[]; // most played first
+  match: number;
+  fansOf: string | null;
+}
+
+// How close the i-th of n related artists is: 0.9 for the first, down to 0.5.
+export function relatedCloseness(index: number, count: number): number {
+  return count <= 1 ? 0.9 : 0.9 - (0.4 * index) / (count - 1);
+}
+
+// Every artist's songs as candidates, in their most-played order.
+export function candidatesFrom(groups: ArtistSongs[]): SimilarSong[] {
+  const result: SimilarSong[] = [];
+  for (const group of groups) {
+    for (const track of group.tracks) {
+      result.push({ name: track.name, artist: group.artist, match: group.match, track, fansOf: group.fansOf });
+    }
+  }
+  return result;
+}
+
+export const MAX_PER_ARTIST = 2; // variety: at most 2 new finds by one artist
+export const MAX_CANDIDATES = 50; // candidates kept after the filters (genres checked per artist)
+export const RELATED_ARTISTS = 20; // "Fans also like" artists asked about, shared by all seed artists
+
+// Which candidates to keep, closest artists first (most played first within one): not the seed, not a
 // song already in the library (same title + main artist, any version), no
 // repeats, at most MAX_PER_ARTIST per artist.
 export function pickCandidates(
@@ -60,38 +87,18 @@ export function pickCandidates(
   return result;
 }
 
-// A playlist seed asks Last.fm about several seed songs: one list of similar
-// songs, the same song only once (its best match), most similar first.
+// A playlist seed starts from several artists: one list, the same song only
+// once (its best match), closest first.
 export function mergeSimilar(lists: SimilarSong[][]): SimilarSong[] {
   const best = new Map<string, SimilarSong>();
   for (const song of ([] as SimilarSong[]).concat(...lists)) {
-    const key = songKey({ name: song.name, artists: [song.artist] });
+    // Keyed by the TRACK's own main artist: a collab is in both artists' top songs
+    // (same track, two "artist" groups) and must count once (found 2026-12-01).
+    const key = songKey({ name: song.name, artists: [song.track?.artists[0] ?? song.artist] });
     const existing = best.get(key);
     if (!existing || song.match > existing.match) best.set(key, song);
   }
   return [...best.values()].sort((a, b) => b.match - a.match);
-}
-
-// Title for comparing: no "(feat. ...)", no "- Remastered", lower case, only
-// letters/digits. "Seasons (feat. Khalid)" and "seasons" compare equal.
-export function compareTitle(name: string): string {
-  return removeVersionMarkers(removeFeatures(name))
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
-// The search result that IS the wanted song: same title (as above) and the
-// wanted artist among its artists. null = not on Spotify (or search missed it);
-// a "close" match is never used, it could be a different song.
-export function bestSearchHit(want: SimilarSong, results: FoundTrack[]): FoundTrack | null {
-  const title = compareTitle(want.name);
-  const artist = want.artist.toLowerCase();
-  return (
-    results.find(
-      (track) => compareTitle(track.name) === title && track.artists.some((a) => a.toLowerCase() === artist)
-    ) ?? null
-  );
 }
 
 // ----- How many new finds (the "New finds" chips) -----
@@ -100,7 +107,7 @@ export const NEW_COUNTS: NewCount[] = ["off", 5, 10, 20];
 export const DEFAULT_NEW_COUNT: NewCount = 10;
 
 // Custom (2026-11-26): any whole number up to MAX_NEW_CUSTOM. More can't be
-// found anyway: one search looks up at most MAX_CANDIDATES similar songs.
+// found anyway: one search keeps at most MAX_CANDIDATES candidates.
 export const MAX_NEW_CUSTOM = MAX_CANDIDATES;
 
 export function parseNewCount(text: string | null | undefined): NewCount | null {

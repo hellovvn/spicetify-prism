@@ -2,7 +2,8 @@
 // PURE functions, unit-tested in tests/score.test.ts.
 //
 // Four parts:
-//   TAGS (60%)    the vibe itself. No shared tags = not a match, full stop.
+//   TAGS (60%)    the vibe itself. Both have genres but share none = not a
+//                 match. No genres on one side = a rough guess (partialScore).
 //   MOOD (15%)    lyrics about the same things rank higher (step 10).
 //   BPM (15%)     similar tempo ranks higher.
 //   KEY (10%)     musically compatible keys rank higher.
@@ -23,6 +24,9 @@ export interface MatchDetails {
   keyScore: number | null; // null = key unknown
   moodScore: number | null; // null = lyrics mood unknown for seed or song
   matchedTags: string[]; // seed tags this song shares, strongest first
+  // A rough guess: the seed or the song has no genre labels, so only mood,
+  // tempo and key were compared (see partialScore). Missing = a full score.
+  partial?: boolean;
 }
 
 // ----- Tags -----
@@ -108,10 +112,35 @@ export function scoreSong(seed: Scorable, song: Scorable): MatchDetails {
   const keyScore = seed.audio && song.audio ? keyMatch(seed.audio.camelot, song.audio.camelot) : null;
   const moodScore = seed.mood && song.mood ? moodMatch(seed.mood, song.mood) : null;
 
-  // No shared tags: not a match, whatever the mood/tempo/key.
+  // No genres on one side (MusicBrainz knows about half of all songs): a rough guess.
+  if (isPartial(seed.tags, song.tags)) return partialScore(moodScore, bpmScore, keyScore);
+  // Both have genres but share none: not a match, whatever the mood/tempo/key.
   if (tags.score === 0) return { score: 0, tagScore: 0, bpmScore, keyScore, moodScore, matchedTags: [] };
 
   return { ...combineParts(tags.score, moodScore, bpmScore, keyScore), matchedTags: tags.matched };
+}
+
+// ----- Rough guesses ("partial", decided 2026-12-01) -----
+// When the seed or the song has NO genre labels, genres can't decide, so the
+// song is scored on lyrics mood + tempo + key alone, and the score counts for
+// less (PARTIAL_FACTOR) so songs that really share genres rank first. The UI
+// shows these with the faded score ring. No mood, tempo or key either = 0.
+export const PARTIAL_FACTOR = 0.5;
+
+export function isPartial(seedTags: SourcedTag[], songTags: SourcedTag[]): boolean {
+  return seedTags.length === 0 || songTags.length === 0;
+}
+
+export function partialScore(moodScore: number | null, bpmScore: number | null, keyScore: number | null): MatchDetails {
+  const parts: [number, number | null][] = [
+    [WEIGHTS.mood, moodScore],
+    [WEIGHTS.bpm, bpmScore],
+    [WEIGHTS.key, keyScore],
+  ];
+  const known = parts.filter((part): part is [number, number] => part[1] !== null);
+  const weights = known.reduce((sum, [weight]) => sum + weight, 0);
+  const raw = weights > 0 ? known.reduce((sum, [weight, value]) => sum + weight * value, 0) / weights : 0;
+  return { score: raw * PARTIAL_FACTOR, tagScore: 0, bpmScore, keyScore, moodScore, matchedTags: [], partial: true };
 }
 
 // Weighted average of the parts we HAVE. If mood/BPM/key is unknown, the
