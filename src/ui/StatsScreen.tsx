@@ -21,6 +21,7 @@ import type { ToneSummary } from "../tone/tone";
 import { artworkUrls } from "./sidePanel";
 import type { PlaylistExtras } from "../stats/playlistExtras";
 import { TagLabels } from "./GenreLabels";
+import { TipWrap } from "./TipWrap";
 
 export interface StatsScreenProps {
   // Loads the stats (saved record or estimate). Called once when the screen opens.
@@ -187,13 +188,15 @@ function StatsContent({
               <span className="prism-tag shared wrap" style={{ ...styles.barLabel, ["--tag" as any]: colourOf(row.name) }}>
                 <span className="prism-tag-text">{row.name}</span>
               </span>
-              <span className="prism-bar-track" title={`${row.count} of ${estimate ? estimate.scanned : record.songCount} songs`}>
+              <TipWrap text={`${row.count} of ${estimate ? estimate.scanned : record.songCount} songs`}>
+              <span className="prism-bar-track">
                 <span
                   className="prism-bar-fill"
                   // --tag: the bar's colour; --delay: bars grow in one after another.
                   style={{ width: `${row.share * 100}%`, ["--tag" as any]: colourOf(row.name), ["--delay" as any]: `${i * 60}ms` }}
                 />
               </span>
+              </TipWrap>
               <span style={styles.barCount}>{row.count}</span>
             </React.Fragment>
           ))}
@@ -268,12 +271,12 @@ function TempoPanel({ record }: { record: PrismPlaylistRecord }) {
           <span className="prism-bar-track" style={styles.splitTrack}>
             {parts.map(([label, count, colour]) =>
               count > 0 ? (
-                <span
-                  key={label}
-                  className="prism-bar-fill"
-                  title={`${count} ${label}`}
-                  style={{ width: `${(count / known) * 100}%`, borderRadius: 0, ["--tag" as any]: colour, ["--delay" as any]: "300ms" }}
-                />
+                <TipWrap key={label} text={`${count} ${label}`}>
+                  <span
+                    className="prism-bar-fill"
+                    style={{ width: `${(count / known) * 100}%`, borderRadius: 0, ["--tag" as any]: colour, ["--delay" as any]: "300ms" }}
+                  />
+                </TipWrap>
               ) : null
             )}
           </span>
@@ -388,13 +391,15 @@ function formatClock(ms: number): string {
 
 function StatCard({ label, value, unit = "", title }: { label: string; value: string; unit?: string; title?: string }) {
   return (
-    <div className="prism-glass-panel" style={styles.card} title={title} data-prism={title ? "stats-tone-fit" : undefined}>
-      <span style={styles.cardLabel}>{label}</span>
-      {/* Every summary value the same size (numbers and words alike). */}
-      <span style={styles.cardValue}>
-        {value} {unit && <span style={styles.cardUnit}>{unit}</span>}
-      </span>
-    </div>
+    <TipWrap text={title}>
+      <div className="prism-glass-panel" style={styles.card} data-prism={title ? "stats-tone-fit" : undefined}>
+        <span style={styles.cardLabel}>{label}</span>
+        {/* Every summary value the same size (numbers and words alike). */}
+        <span style={styles.cardValue}>
+          {value} {unit && <span style={styles.cardUnit}>{unit}</span>}
+        </span>
+      </div>
+    </TipWrap>
   );
 }
 

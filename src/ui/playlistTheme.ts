@@ -34,6 +34,7 @@ import { effectiveTheme, genreColours, genreMix, mainGenre, mixCaption, parsePla
 import { playlistUriFromPath } from "./toneView";
 import { RING_ANGLE_PROPERTY, RING_GLINT, RING_RAINBOW } from "./ringColours";
 import { isNewSkyTheme, NEW_SKY_CSS, newSkyHtml, wireSky } from "./themeSkies";
+import { setPrismTip } from "./prismTip";
 
 const STYLE_ID = "prism-playlist-theme";
 const THEME_ATTR = "data-prism-theme"; // on .Root__main-view while a themed playlist shows
@@ -830,7 +831,7 @@ export function startPlaylistTheme(): void {
       if (rail.className !== classes) rail.className = classes;
       if (rail.style.getPropertyValue("--c") !== colour) rail.style.setProperty("--c", colour);
       const label = genre ?? "not scanned by Prism yet";
-      if (rail.title !== label) rail.title = label;
+      setPrismTip(rail, label); // only acts when the text changed
     });
 
     // Songs added since the last read: read the playlist again (rate-limited).

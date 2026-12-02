@@ -40,6 +40,7 @@ import { GroupBuilder } from "./GroupBuilder";
 import { CoverMosaic } from "./CoverMosaic";
 import { CreatePlaylists, type CreateChoice } from "./CreatePlaylists";
 import { RemixOptions, type OrganizeSettings } from "./RemixOptions";
+import { TipWrap } from "./TipWrap";
 
 // Which door was picked: Prism sorts ("auto") or you pick the vibes ("me").
 export type RemixMode = "auto" | "me";
@@ -358,12 +359,8 @@ function NotIncluded({ songs, groups, removed, onAdd, onAddAll, onClose }: NotIn
           Back
         </ButtonSecondary>
         {songs.length > 0 && (
-          <ButtonSecondary
-            buttonSize="sm"
-            onClick={onAddAll}
-            data-prism="add-all"
-            title={one ? undefined : "Each song goes to the group closest to it by mood and tempo"}
-          >
+          <TipWrap text={one ? undefined : "Each song goes to the group closest to it by mood and tempo"}>
+          <ButtonSecondary buttonSize="sm" onClick={onAddAll} data-prism="add-all">
             {songs.length === 1
               ? one
                 ? "Add it"
@@ -372,6 +369,7 @@ function NotIncluded({ songs, groups, removed, onAdd, onAddAll, onClose }: NotIn
                 ? `Add all ${songs.length}`
                 : `Add all ${songs.length} to their closest group`}
           </ButtonSecondary>
+          </TipWrap>
         )}
       </div>
     </div>
