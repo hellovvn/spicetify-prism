@@ -1134,6 +1134,19 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   when the animation itself runs on the graphics card (Blossom: ~530 elements, ~200 ms/s of
   main thread). Fewer animated elements = less main-thread work; canvas drawing helps the main
   thread but not the frame rate.
+  SVG SHAPES NEVER MOVE (measured over CDP 2026-12-02): a running CSS/SMIL animation of transform/scale
+  on an SVG shape makes Chrome lay out the WHOLE window every frame (old Fingerprint bubbles: ~160
+  layouts/s; old scan icon: ~130 layouts/s and ~600 ms/s of main thread). AND Chrome restyles a moving
+  element plus EVERYTHING INSIDE IT every frame; deep in Spotify's tree (side panel) that's ~0.15 ms per
+  element per frame (an animated box holding a 17-shape SVG: ~0.3 ms/frame; the same box empty: ~0.03).
+  So a moving picture = ONE empty HTML box with the still SVG as its background, or an <img>
+  (`svgImage` in src/ui/svgImage.ts makes the data URL). Done for the Fingerprint bubbles (float = CSS
+  `translate`, wobble = CSS `scale` on the same box; bubbles alone: style ~500 -> ~40 ms/s, layouts
+  ~160/s -> 0) and the scan icon (glow/star = <img>, sparkles = round <i>; ~620 -> ~110 ms/s task,
+  layouts ~130/s -> 0). Theme skies were checked too: no per-frame layouts. Measure an item ALONE:
+  inject `*:not(.item) { animation: none !important }` vs everything off (Performance.getMetrics
+  deltas), and switch off other running icon animations first: one stray SVG animation anywhere
+  hides everything else.
   Timers: the side panel only redraws when its content changed (`draw` key in panelHost.tsx),
   and the playlist page's stuck-header/photo check runs on scroll, resize, theme change and
   new headers only (`headerNeedsCheck`), not on every update. Idle Prism JS: ~3 ms per 10 s.
