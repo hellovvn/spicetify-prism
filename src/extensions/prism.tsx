@@ -26,7 +26,7 @@ import { getLyricsMood } from "../spotify/lyrics";
 import { musicbrainzLookup } from "../musicbrainz/client";
 import { LOG_PREFIX } from "../log";
 import { isPlaylistUri, openPage } from "../nav";
-import { injectHeaderIconStyles } from "../ui/headerIcon";
+import { injectHeaderIconStyles, startHeaderIconMotion } from "../ui/headerIcon";
 import { startLyricsTheme } from "../ui/lyricsTheme";
 import { startLyricsSplit } from "../ui/lyricsSplit";
 import { startPanelStats } from "../ui/panelHost";
@@ -56,6 +56,7 @@ async function main() {
   removeOldLastfmKeys(); // Last.fm keys from before 2026-12-01 aren't used any more
   startUsageSharing(); // anonymous daily feature counts (Settings > Feedback switch, on by default)
   injectHeaderIconStyles(); // hover spin + sparkle on the header diamond
+  startHeaderIconMotion(); // HTML sparkles + hover-only SMIL (speed)
   startLyricsTheme(); // twilight lyrics views + bars kept (Settings switch, on by default)
   startLyricsSplit(); // lyrics side by side with the playing playlist (Full / Side by side switch)
   injectStyles(); // Prism's styles, also needed by the side-panel stats outside the page

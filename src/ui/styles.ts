@@ -725,17 +725,33 @@ const CSS = `
   animation-delay: var(--delay, 0ms);
 }
 
-/* The fingerprint's glass bubbles float up and down a little, each at its
-   own moment (delays are set per bubble). */
-@keyframes prism-bubble-float { 50% { transform: translateY(-2px); } }
-.prism-bubble { animation: prism-bubble-float 4s ease-in-out infinite; }
+/* The fingerprint's glass bubbles (Fingerprint.tsx) float up and down a
+   little and wobble, each at its own moment (delays/durations per bubble).
+   Each bubble = a still button box (.prism-bubble-body, round, its click area)
+   holding ONE empty moving box (.prism-bubble) with the bubble picture as its
+   background (--prism-bubble / --prism-bubble-focus, set on the body). Chrome
+   restyles a moving element and everything inside it every frame (and lays
+   out the whole window when SVG shapes move), so the moving part is empty. translate (float) and scale (wobble) are separate properties,
+   so one box does both. 2 units of the 100-unit grid = 2 x --prism-unit. */
+.prism-fingerprint { position: relative; display: inline-block; }
+.prism-bubble-body { position: absolute; border-radius: 50%; }
+.prism-bubble {
+  position: absolute;
+  pointer-events: none;
+  animation-name: prism-bubble-float, prism-bubble-wobble;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  background: var(--prism-bubble) center / 100% 100% no-repeat;
+}
+.prism-bubble-body:focus-visible .prism-bubble { background-image: var(--prism-bubble-focus); }
+.prism-bubble-drops { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+@keyframes prism-bubble-float { 50% { translate: 0 calc(-2 * var(--prism-unit, 1px)); } }
 /* The wobble: a slight stretch back and forth from the bubble's own centre. */
-.prism-bubble-wobble { transform-box: fill-box; transform-origin: center; animation: prism-bubble-wobble 3s ease-in-out infinite; }
 @keyframes prism-bubble-wobble {
-  0%, 100% { transform: scale(1, 1); }
-  25% { transform: scale(1.03, 0.97); }
-  50% { transform: scale(0.98, 1.02); }
-  75% { transform: scale(1.02, 0.99); }
+  0%, 100% { scale: 1 1; }
+  25% { scale: 1.03 0.97; }
+  50% { scale: 0.98 1.02; }
+  75% { scale: 1.02 0.99; }
 }
 /* The pop's droplet spray: each droplet flies out along --dx/--dy, falls a
    little, shrinks and fades. */
@@ -752,17 +768,14 @@ const CSS = `
   100% { transform: translate(var(--dx), calc(var(--dy) + 6px)) scale(0.6); opacity: 0; }
 }
 
-/* Popping a bubble (src/ui/Fingerprint.tsx). The body grows from its own
-   centre (fill-box): "popping" softly swells and fades, "gone" stays hidden,
+/* Popping a bubble (src/ui/Fingerprint.tsx). The body (a box centred on the
+   bubble) grows from its own centre: "popping" softly swells and fades, "gone" stays hidden,
    "back" floats in from small. Meanwhile droplets spray out and fall
    (.prism-drop-bit, above). */
 .prism-bubble-body {
   cursor: pointer;
   outline: none;
-  transform-box: fill-box;
-  transform-origin: center;
 }
-.prism-bubble-body:focus-visible circle { stroke: #ffffff; stroke-opacity: 1; stroke-width: 1.2; }
 .prism-bubble-body.is-popping { animation: prism-bubble-pop 140ms ease-out forwards; pointer-events: none; }
 .prism-bubble-body.is-gone { opacity: 0; pointer-events: none; }
 .prism-bubble-body.is-back { animation: prism-bubble-back 600ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -772,7 +785,7 @@ const CSS = `
   100% { transform: scale(1.1); opacity: 0; }
 }
 @keyframes prism-bubble-back {
-  from { transform: scale(0.2) translateY(6px); opacity: 0; }
+  from { transform: scale(0.2) translateY(calc(6 * var(--prism-unit, 1px))); opacity: 0; }
   to   { transform: scale(1) translateY(0); opacity: 1; }
 }
 
@@ -839,17 +852,22 @@ const CSS = `
 @keyframes prism-scan-circle {
   to { transform: rotate(360deg); }
 }
-.prism-scan-star, .prism-scan-glow, .prism-scan-waiting {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-}
+/* Every moving part is an HTML layer the size of the picture (ScanningPrism
+   in PrismIcon.tsx), so 50% 50% = its centre: the same motion on SVG shapes
+   made Chrome lay out the whole window every frame. The star and glow are
+   <img>s (Chrome restyles everything inside a moving element every frame). */
+.prism-scan { position: relative; display: inline-block; }
+.prism-scan-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.prism-scan-layer > svg { position: absolute; inset: 0; overflow: visible; }
+img.prism-scan-layer { display: block; }
 .prism-scan-star { animation: prism-scan-breathe 2.4s ease-in-out infinite; }
 .prism-scan-glow { animation: prism-scan-glow 2.4s ease-in-out infinite; }
 .prism-scan-waiting { animation: prism-scan-circle 1.6s linear infinite; }
 .prism-scan-ring { transition: stroke-dashoffset 0.4s ease-out; }
+/* A round dot; left/top/size/colour are set per sparkle (in % of the picture). */
 .prism-scan-sparkle {
-  transform-box: fill-box;
-  transform-origin: center;
+  position: absolute;
+  border-radius: 50%;
   animation: prism-scan-twinkle 1.8s ease-in-out infinite;
 }
 
@@ -909,6 +927,21 @@ const CSS = `
 /* Header icon sparkles: each one fades and shrinks away, then pops back
    (staggered by their animation-delay, so they twinkle in turn). */
 .prism-head-sparkle { transform-box: fill-box; transform-origin: center; animation: prism-head-twinkle 3.2s ease-in-out infinite; }
+/* The sparkles are HTML over the SVG (speed, see PrismIcon.tsx): a box the
+   size of the icon, each sparkle placed in % of the SVG's 24-unit grid. */
+.prism-head-icon { position: relative; display: inline-block; flex: none; line-height: 0; }
+.prism-head-icon > svg { display: block; }
+.prism-head-sparkles { position: absolute; inset: 0; pointer-events: none; }
+.prism-head-sparkles > .prism-head-sparkle { position: absolute; border-radius: 50%; }
+/* Butter plus: two 0.9-unit bars, 2.6 long (+ round ends), centred at 19.5,4.3. */
+.prism-head-sparkle.is-plus {
+  left: 73.96%; top: 10.63%; width: 14.58%; height: 14.58%; border-radius: 0;
+  background:
+    linear-gradient(#ffe2a8, #ffe2a8) center / 25.7% 100% no-repeat,
+    linear-gradient(#ffe2a8, #ffe2a8) center / 100% 25.7% no-repeat;
+}
+.prism-head-sparkle.is-sky { left: 17.92%; top: 74.17%; width: 5.83%; height: 5.83%; background: #a9cdff; animation-delay: -1.2s; }
+.prism-head-sparkle.is-pink { left: 76.67%; top: 76.67%; width: 5%; height: 5%; background: #ffb8d9; animation-delay: -2.2s; }
 @keyframes prism-head-twinkle {
   0%, 60%, 100% { opacity: 1; transform: scale(1); }
   75% { opacity: 0.2; transform: scale(0.4); }
@@ -1158,7 +1191,7 @@ ${RING_ANGLE_PROPERTY}
   .prism-star { animation: none !important; opacity: 0.6; }
   .prism-scan-star, .prism-scan-glow, .prism-scan-sparkle, .prism-scan-waiting { animation: none !important; }
   .prism-scan-ring { transition: none; }
-  .prism-page, .prism-fade-in, .prism-overlay, .prism-glass-card, .prism-bar-fill, .prism-bubble, .prism-bubble-wobble, .prism-bubble-body.is-back { animation: none; }
+  .prism-page, .prism-fade-in, .prism-overlay, .prism-glass-card, .prism-bar-fill, .prism-bubble, .prism-bubble-body.is-back { animation: none; }
   /* Popping still works, just without the swell: the bubble disappears at once. */
   .prism-bubble-body.is-popping { animation: none; opacity: 0; }
   .prism-drop-bit { display: none; }

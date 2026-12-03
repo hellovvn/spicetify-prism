@@ -96,6 +96,18 @@ export function saveLyricsLayoutSetting(layout: "full" | "split"): void {
   Spicetify.LocalStorage.set(LYRICS_LAYOUT_KEY, layout);
 }
 
+// The playlist's share of the side by side view, in % (dragged with the divider).
+const LYRICS_SPLIT_SHARE_KEY = "prism:lyricsSplitShare";
+
+export function loadLyricsSplitShareSetting(): string | null {
+  return Spicetify.LocalStorage.get(LYRICS_SPLIT_SHARE_KEY);
+}
+
+export function saveLyricsSplitShareSetting(share: number | null): void {
+  if (share === null) Spicetify.LocalStorage.remove(LYRICS_SPLIT_SHARE_KEY);
+  else Spicetify.LocalStorage.set(LYRICS_SPLIT_SHARE_KEY, String(share));
+}
+
 // ----- Prism stats in Spotify's right-hand panel (see src/ui/sidePanel.ts) -----
 // "off" = the panel stays plain Spotify. Anything else (including never set) = on.
 
