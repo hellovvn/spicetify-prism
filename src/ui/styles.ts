@@ -927,6 +927,21 @@ img.prism-scan-layer { display: block; }
 /* Header icon sparkles: each one fades and shrinks away, then pops back
    (staggered by their animation-delay, so they twinkle in turn). */
 .prism-head-sparkle { transform-box: fill-box; transform-origin: center; animation: prism-head-twinkle 3.2s ease-in-out infinite; }
+/* The sparkles are HTML over the SVG (speed, see PrismIcon.tsx): a box the
+   size of the icon, each sparkle placed in % of the SVG's 24-unit grid. */
+.prism-head-icon { position: relative; display: inline-block; flex: none; line-height: 0; }
+.prism-head-icon > svg { display: block; }
+.prism-head-sparkles { position: absolute; inset: 0; pointer-events: none; }
+.prism-head-sparkles > .prism-head-sparkle { position: absolute; border-radius: 50%; }
+/* Butter plus: two 0.9-unit bars, 2.6 long (+ round ends), centred at 19.5,4.3. */
+.prism-head-sparkle.is-plus {
+  left: 73.96%; top: 10.63%; width: 14.58%; height: 14.58%; border-radius: 0;
+  background:
+    linear-gradient(#ffe2a8, #ffe2a8) center / 25.7% 100% no-repeat,
+    linear-gradient(#ffe2a8, #ffe2a8) center / 100% 25.7% no-repeat;
+}
+.prism-head-sparkle.is-sky { left: 17.92%; top: 74.17%; width: 5.83%; height: 5.83%; background: #a9cdff; animation-delay: -1.2s; }
+.prism-head-sparkle.is-pink { left: 76.67%; top: 76.67%; width: 5%; height: 5%; background: #ffb8d9; animation-delay: -2.2s; }
 @keyframes prism-head-twinkle {
   0%, 60%, 100% { opacity: 1; transform: scale(1); }
   75% { opacity: 0.2; transform: scale(0.4); }

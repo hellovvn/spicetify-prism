@@ -389,6 +389,18 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     Two Milky Way skies were 2 x 264 animations. The layout is saved as `prism:lyricsLayout` (default split). Only while
     the lyrics button is active (not artwork/canvas) and the window minus the left panel is
     >= 980px. Checks run every 500 ms only while the view is open.
+    DIVIDER (2026-12-02): `.prism-split-handle`, an INVISIBLE strip in the gap (rainbow line "B" was tried and
+    removed, developer's call: only the resize cursor). Sets the playlist's share `--prism-split-share` (25-60%,
+    default 38; saved as `prism:lyricsSplitShare`, absent = default); double-click resets. SPEED: resizing the
+    playlist live cost ~100-150 ms per step (Spotify re-lays out + re-renders the page) and the lyrics ~100 ms
+    (Spotify re-wraps + re-measures every line), so a drag changes NO layout: lyrics + handle are moved
+    (transform), the playlist cut (clip-path; laid out once at 60% if dragged wider), same frame, so they never
+    overlap; the real layout happens on release. These are PAUSED Web Animations whose currentTime = the share:
+    an INLINE clip-path on .Root__main-view each frame made Chrome redo the whole playlist page's style (~17 ms a
+    frame, ~25 fps), currentTime costs nothing (~56 fps, measured 2026-12-03). While dragging the lyrics view gets
+    overflow visible + a clip that always ends at the area's right edge, Spotify's title-row shade (::before)
+    reaches further right, and the 8px black outlines (view + still box) are off; Spotify's 0.3 s margin
+    transition on the view is off side by side (on release the lyrics jumped back and slid). Pure helpers clampSplitShare/parseSplitShare/shareAt (tested).
     Spotify 1.3.11 (installed 2026-11-27 by Spotify's own update when `spicetify watch -a`
     restarted it; fixed with `spicetify backup apply`). If Spotify looks plain (no Prism,
     `Spicetify` undefined, Apps\xpui.spa present), it updated: run `spicetify backup apply`.
@@ -544,6 +556,16 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   glow (.prism-glow) breathes behind it with hue-rotate. The star NEVER turns (developer's
   request); the moving neon ring round the top-bar button was REMOVED (purple circle only,
   3px inside the button). prism-active.svg = same picture with "-active" gradient ids.
+  SPEED (2026-12-02, measured over CDP): ANY running SVG animation in the top-bar icon (the sparkles' CSS
+  scale, the flow's SMIL animateTransform, which ran even while hidden) made Chrome redo style + layout of
+  the whole window every frame (~525 ms/s style work; lyrics side by side ~25 fps instead of ~60).
+  svg.pauseAnimations() did NOT help. Now (headerIcon.ts, startHeaderIconMotion): the sparkles are HTML
+  spans over the icon (.prism-icon-sparkles, same places/colours/twinkle; SVG ones display:none), and the
+  SMIL element is taken out of the SVG except while the button is hovered/focused. Same look. Never add
+  an always-running animation to an SVG: use HTML elements (transform/opacity). Same fix for the Prism
+  page's header star (PrismIcon.tsx, .prism-head-sparkles): ~100 window layouts/s -> 0, main thread ~99% -> ~50%.
+  Other SVG animations not checked yet: scan screen sparkles, Fingerprint bubbles (stats page + side panel),
+  start tile/bar icons (hover only).
   SCANNING ICON (2026-11-26, mockup "D, glow + progress ring", developer's pick): the scan
   screen's old faceted diamond + star halo is replaced by `ScanningPrism` = the Prism star
   (breathing, never turns) over a soft glow, in a pastel rainbow ring that FILLS with the scan's

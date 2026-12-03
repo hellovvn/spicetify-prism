@@ -104,6 +104,10 @@ export function ScanningPrism({ size = 132, progress = null }: { size?: number; 
 // Spotify header icon (src/assets/prism.svg) and the app's .prism-star-icon,
 // with a white glint and three little sparkles round it that twinkle one
 // after another (animation in styles.ts, .prism-head-sparkle).
+// SPEED (2026-12-02): the sparkles are HTML <i>s laid over the SVG, not SVG
+// shapes. A running animation on an SVG shape made Chrome redo style + layout
+// of the whole window every frame (Prism page: ~100 layouts/s, main thread
+// ~99% busy; ~45% without). HTML transform/opacity runs on the graphics card.
 const FILL = "prism-head-fill"; // the gradient's id (only one header on the page)
 const STAR = "M12 2.5C12.8 8.6 15.4 11.2 21.5 12 15.4 12.8 12.8 15.4 12 21.5 11.2 15.4 8.6 12.8 2.5 12 8.6 11.2 11.2 8.6 12 2.5Z";
 
@@ -129,34 +133,39 @@ const SCAN_STAR_PICTURE = svgImage(
 );
 export function PrismIcon({ size = 36 }: { size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-      aria-hidden="true"
-      data-prism="header-icon"
-      style={{ overflow: "visible" }}
-    >
-      <defs>
-        {/* Pink -> butter -> mint -> sky -> lavender, corner to corner. */}
-        <linearGradient id={FILL} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ffb8d9" />
-          <stop offset="0.35" stopColor="#ffe2a8" />
-          <stop offset="0.6" stopColor="#a8ecc9" />
-          <stop offset="0.8" stopColor="#a9cdff" />
-          <stop offset="1" stopColor="#d5c2ff" />
-        </linearGradient>
-      </defs>
-      {/* The rainbow star, then a soft white glint along its upper right edge. */}
-      <path d={STAR} fill={`url(#${FILL})`} />
-      <path d="M12 5.8C12.5 9.4 14.2 11.2 17.6 12" stroke="#ffffff" strokeOpacity={0.65} strokeWidth={0.7} />
-      {/* Sparkles: a butter plus (top right), a sky dot (bottom left), a pink dot (bottom right). */}
-      <path className="prism-head-sparkle" d="M19.5 3v2.6M18.2 4.3h2.6" stroke="#ffe2a8" strokeWidth={0.9} />
-      <circle className="prism-head-sparkle" style={{ animationDelay: "-1.2s" }} cx={5} cy={18.5} r={0.7} fill="#a9cdff" />
-      <circle className="prism-head-sparkle" style={{ animationDelay: "-2.2s" }} cx={19} cy={19} r={0.6} fill="#ffb8d9" />
-    </svg>
+    <span className="prism-head-icon" style={{ width: size, height: size }}>
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        aria-hidden="true"
+        data-prism="header-icon"
+        style={{ overflow: "visible" }}
+      >
+        <defs>
+          {/* Pink -> butter -> mint -> sky -> lavender, corner to corner. */}
+          <linearGradient id={FILL} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffb8d9" />
+            <stop offset="0.35" stopColor="#ffe2a8" />
+            <stop offset="0.6" stopColor="#a8ecc9" />
+            <stop offset="0.8" stopColor="#a9cdff" />
+            <stop offset="1" stopColor="#d5c2ff" />
+          </linearGradient>
+        </defs>
+        {/* The rainbow star, then a soft white glint along its upper right edge. */}
+        <path d={STAR} fill={`url(#${FILL})`} />
+        <path d="M12 5.8C12.5 9.4 14.2 11.2 17.6 12" stroke="#ffffff" strokeOpacity={0.65} strokeWidth={0.7} />
+      </svg>
+      {/* Sparkles (HTML, see SPEED): a butter plus (top right), a sky dot
+          (bottom left), a pink dot (bottom right), placed in the SVG's 24-unit grid. */}
+      <span className="prism-head-sparkles" aria-hidden="true">
+        <i className="prism-head-sparkle is-plus" />
+        <i className="prism-head-sparkle is-sky" />
+        <i className="prism-head-sparkle is-pink" />
+      </span>
+    </span>
   );
 }
