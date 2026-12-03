@@ -78,6 +78,13 @@ describe("songKey", () => {
       songKey({ name: "SNOOZE", artists: ["sza"] })
     );
     expect(songKey({ name: "Snooze", artists: ["SZA"] })).not.toBe(songKey({ name: "Snooze", artists: ["Someone Else"] }));
+    // No artist: different songs with the same title aren't merged (the URI decides).
+    expect(songKey({ name: "Intro", artists: [], uri: "spotify:track:a" })).not.toBe(
+      songKey({ name: "Intro", artists: [], uri: "spotify:track:b" })
+    );
+    expect(songKey({ name: "Intro", artists: [], uri: "spotify:track:a" })).toBe(songKey({ name: "Intro", artists: [], uri: "spotify:track:a" }));
+    // With an artist, the URI doesn't matter (another album's copy is the same song).
+    expect(songKey({ name: "Snooze", artists: ["SZA"], uri: "spotify:track:a" })).toBe(songKey({ name: "Snooze", artists: ["SZA"], uri: "spotify:track:b" }));
   });
 });
 

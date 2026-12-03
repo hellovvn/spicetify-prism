@@ -1,9 +1,10 @@
 // Remembers Prism's last few warnings/errors (only "[Prism]" console lines,
 // only in memory, only on the Prism page's bundle), so a bug report can include them.
-// Nothing is saved to disk. Lines are scrubbed when the report is built (scrubText).
+// Nothing is saved to disk. Lines are scrubbed when kept (errorLine) and again when the
+// report is built (scrubText).
 
 import { LOG_PREFIX } from "../log";
-import { logContext, pushRecent } from "./report";
+import { errorLine, pushRecent } from "./report";
 
 let recent: string[] = [];
 let installed = false;
@@ -19,7 +20,7 @@ export function startErrorLog(): void {
         const first = args[0];
         if (typeof first === "string" && first.startsWith(LOG_PREFIX)) {
           const error = args.find((a) => a instanceof Error) as Error | undefined;
-          const text = logContext(first.slice(LOG_PREFIX.length)) + (error ? `: ${error.message}` : "");
+          const text = errorLine(first.slice(LOG_PREFIX.length), error?.message);
           recent = pushRecent(recent, text);
         }
       } catch {

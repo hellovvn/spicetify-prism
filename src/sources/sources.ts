@@ -10,7 +10,7 @@ export interface SourceOption {
   trackCount: number;
   folder: string | null; // the folder it sits in, if any
   owner: string; // display name, e.g. "Alex" or "Spotify"
-  // Spotify says the user may edit its details (their own playlists). Only
+  // The user OWNS it (rootlist isOwnedBySelf). Only
   // Merge uses it, to know which originals can get the "[merged] " tag.
   canRename?: boolean;
   // Spotify says the user may ADD songs (their own or collaborative playlists).
@@ -39,9 +39,10 @@ export function flattenRootlist(items: any[], folder: string | null = null): Sou
         trackCount: item.totalLength,
         folder,
         owner: item.owner?.displayName ?? item.owner?.username ?? "",
-        // canEditMetadata is false here even for your own playlists (checked
-        // 2026-11-23), so ownership is what counts. Collaborators can't rename.
-        canRename: item.isOwnedBySelf === true || item.canEditMetadata === true,
+        // Only the user's OWN playlists (CLAUDE.md, Merge). canEditMetadata is
+        // false here even for your own (checked 2026-11-23) and must never
+        // widen this. Collaborators can't rename.
+        canRename: item.isOwnedBySelf === true,
         canAdd: item.canAdd === true,
       });
     }

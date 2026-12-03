@@ -31,7 +31,7 @@ import { getSourceTracks } from "../spotify/read";
 import { TagCache } from "../scan/tagCache";
 import { LOG_PREFIX } from "../log";
 import { effectiveTheme, genreColours, genreMix, mainGenre, mixCaption, parsePlaylistTheme, parseThemeOverrides, PLAYLIST_THEME_CHANGED_EVENT, pageKindFor, themedPageKind, type PlaylistThemeId } from "../theme/playlistTheme";
-import { playlistUriFromPath } from "./toneView";
+import { onlyPrismChanges, playlistUriFromPath, TONE_ELEMENTS } from "./toneView";
 import { RING_ANGLE_PROPERTY, RING_GLINT, RING_RAINBOW } from "./ringColours";
 import { isNewSkyTheme, NEW_SKY_CSS, newSkyHtml, wireSky } from "./themeSkies";
 import { setPrismTip } from "./prismTip";
@@ -53,6 +53,10 @@ const HEADER_STUCK_ATTR ="data-prism-stuck"; // on the song-list column header w
 const UNKNOWN_COLOUR = "rgba(205, 184, 255, 0.28)"; // songs Prism hasn't scanned
 const RELOAD_GAP_MS = 5000; // at most one re-read of the playlist this often
 const CACHE_REFRESH_MS = 30000; // re-read the tag cache (new scans) this often
+const RETRY_GAP_MS = 10000; // after a failed read, try again at most this often
+// Everything this file adds to Spotify's page (its MutationObserver ignores
+// changes to these, and so does the tone view's: src/ui/toneRows.ts).
+export const THEME_ELEMENTS = `.${SKY_CLASS}, .${RAIL_CLASS}, [${MIX_ATTR}]`;
 
 // The playlist's own song list (not Spotify's "Recommended" list under it).
 const ROW_SELECTOR = '.Root__main-view .main-trackList-indexable [role="row"]';
@@ -645,8 +649,12 @@ interface PlaylistData {
   colours: Map<string, string>;
   mixHtml: string;
   loadedAt: number;
+  failedAt: number; // the last failed read (retried after RETRY_GAP_MS)
   loading: boolean;
   notInPlaylist: Set<string>; // rows that aren't the playlist's songs
+  // What the last read was built from: if neither changed, nothing to redo.
+  cacheText: string | null;
+  trackKey: string;
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -686,14 +694,26 @@ export function startPlaylistTheme(): void {
   let scheduled = false;
   let lastPath: string | undefined;
 
-  const load = (uri: string) => {
-    const mine: PlaylistData = data?.uri === uri ? data : { uri, mains: new Map(), colours: new Map(), mixHtml: "", loadedAt: 0, loading: false, notInPlaylist: new Set() };
+  // Reads the playlist + tag cache. Resolves true when it worked; null when a
+  // read is already running.
+  const load = (uri: string): Promise<boolean> | null => {
+    const mine: PlaylistData = data?.uri === uri ? data : {
+      uri, mains: new Map(), colours: new Map(), mixHtml: "", loadedAt: 0, failedAt: 0, loading: false,
+      notInPlaylist: new Set(), cacheText: null, trackKey: "",
+    };
     data = mine;
-    if (mine.loading) return;
+    if (mine.loading) return null;
     mine.loading = true;
-    getSourceTracks(uri)
+    return getSourceTracks(uri)
       .then((tracks) => {
-        const cache = new TagCache(loadTagCacheText());
+        // Same songs and same tag cache as last time (the usual case every
+        // 30 s): skip parsing the whole cache again.
+        const cacheText = loadTagCacheText();
+        const trackKey = tracks.map((t) => t.uri).join(",");
+        if (mine.loadedAt && cacheText === mine.cacheText && trackKey === mine.trackKey) return;
+        mine.cacheText = cacheText;
+        mine.trackKey = trackKey;
+        const cache = new TagCache(cacheText);
         const now = Date.now();
         const mains = new Map<string, string | null>();
         for (const t of tracks) mains.set(t.uri, mainGenre(cache.get(t.uri, now)?.tags));
@@ -702,11 +722,22 @@ export function startPlaylistTheme(): void {
         mine.colours = genreColours(songMains);
         mine.mixHtml = mixHtmlFor(songMains, mine.colours);
       })
-      .catch((error) => console.warn(`${LOG_PREFIX} playlist theme: couldn't read the playlist`, error))
-      .then(() => {
+      .then(
+        () => {
+          mine.loadedAt = Date.now();
+          return true;
+        },
+        (error) => {
+          // Not "loaded": a later update tries again (after RETRY_GAP_MS).
+          console.warn(`${LOG_PREFIX} playlist theme: couldn't read the playlist`, error);
+          mine.failedAt = Date.now();
+          return false;
+        }
+      )
+      .then((ok) => {
         mine.loading = false;
-        mine.loadedAt = Date.now();
         schedule();
+        return ok;
       });
   };
 
@@ -720,6 +751,12 @@ export function startPlaylistTheme(): void {
     main?.querySelectorAll(`:scope > .${SKY_CLASS}`).forEach((el) => el.remove());
     document.querySelectorAll(`.${RAIL_CLASS}, [${MIX_ATTR}]`).forEach((el) => el.remove());
     document.querySelectorAll(`[${CHIP_ROW_ATTR}]`).forEach((el) => el.removeAttribute(CHIP_ROW_ATTR));
+    // The stuck-header and photo marks (updateHeader only runs on themed pages).
+    document.querySelectorAll(`[${HEADER_STUCK_ATTR}]`).forEach((el) => el.removeAttribute(HEADER_STUCK_ATTR));
+    document.querySelectorAll<HTMLElement>(`[${PHOTO_ATTR}]`).forEach((el) => {
+      el.removeAttribute(PHOTO_ATTR);
+      el.style.removeProperty("transform");
+    });
   };
 
   // Search's filter-chip row: the chips' nearest sticky box (Spotify's class
@@ -741,7 +778,6 @@ export function startPlaylistTheme(): void {
     scheduled = false;
     const main = document.querySelector(".Root__main-view");
     const path = Spicetify.Platform.History.location?.pathname;
-    if (headerNeedsCheck(main, path)) scheduleHeader();
     const kind = pageKindFor(path, !!main?.querySelector(ERROR_PAGE_SELECTOR));
     if (path !== lastPath) {
       lastPath = path;
@@ -762,6 +798,7 @@ export function startPlaylistTheme(): void {
     const band = kind === "band";
     if (main.hasAttribute(BAND_ATTR) !== band) main.toggleAttribute(BAND_ATTR, band);
     if (main.getAttribute(PAGE_ATTR) !== kind) main.setAttribute(PAGE_ATTR, kind);
+    if (headerNeedsCheck(main, path)) scheduleHeader(); // themed pages only
     if (kind === "search") markChipRow(main);
     else document.querySelectorAll(`[${CHIP_ROW_ATTR}]`).forEach((el) => el.removeAttribute(CHIP_ROW_ATTR));
     let sky = main.querySelector(`:scope > .${SKY_CLASS}`) as HTMLElement | null;
@@ -790,7 +827,8 @@ export function startPlaylistTheme(): void {
     }
 
     // Song data: on a new playlist, and again now and then (new scans).
-    if (data?.uri !== uri || (!data.loading && Date.now() - data.loadedAt > CACHE_REFRESH_MS)) load(uri);
+    const sinceFail = Date.now() - (data?.failedAt ?? 0);
+    if (data?.uri !== uri || (!data.loading && Date.now() - data.loadedAt > CACHE_REFRESH_MS && sinceFail > RETRY_GAP_MS)) load(uri);
     const current = data!;
     if (current.loadedAt === 0) return; // first load still running
 
@@ -836,14 +874,12 @@ export function startPlaylistTheme(): void {
 
     // Songs added since the last read: read the playlist again (rate-limited).
     // Songs still missing after that aren't the playlist's songs.
-    if (missing.length > 0 && !current.loading && Date.now() - current.loadedAt > RELOAD_GAP_MS) {
-      const before = current.loadedAt;
-      load(uri);
-      const check = () => {
-        if (current.loadedAt === before) return void setTimeout(check, 200);
-        missing.filter((m) => !current.mains.has(m)).forEach((m) => current.notInPlaylist.add(m));
-      };
-      check();
+    // (A failed read marks nothing: the songs are tried again later.)
+    const now = Date.now();
+    if (missing.length > 0 && !current.loading && now - current.loadedAt > RELOAD_GAP_MS && now - current.failedAt > RETRY_GAP_MS) {
+      load(uri)?.then((ok) => {
+        if (ok) missing.filter((m) => !current.mains.has(m)).forEach((m) => current.notInPlaylist.add(m));
+      });
     }
   };
 
@@ -851,8 +887,12 @@ export function startPlaylistTheme(): void {
   // scrolling area. Spotify adds no class for that, so this runs on scroll
   // and page changes (once per frame at most).
   let headerScheduled = false;
+  // Only themed pages get the stuck header and moving photo (the CSS for both
+  // needs THEME_ATTR); clear() removes the marks when the theme goes off.
+  const mainThemed = () => !!document.querySelector(".Root__main-view")?.hasAttribute(THEME_ATTR);
   const updateHeader = () => {
     headerScheduled = false;
+    if (!mainThemed()) return;
     document.querySelectorAll<HTMLElement>(".Root__main-view .main-trackList-trackListHeader").forEach((header) => {
       const scroller = header.closest("[data-overlayscrollbars-viewport], .main-view-container__scroll-node");
       const stickyTop = parseFloat(getComputedStyle(header).top) || 0;
@@ -883,8 +923,11 @@ export function startPlaylistTheme(): void {
     headerScheduled = true;
     requestAnimationFrame(updateHeader);
   };
-  document.addEventListener("scroll", scheduleHeader, { capture: true, passive: true });
-  window.addEventListener("resize", scheduleHeader);
+  const scheduleHeaderIfThemed = () => {
+    if (!headerScheduled && mainThemed()) scheduleHeader();
+  };
+  document.addEventListener("scroll", scheduleHeaderIfThemed, { capture: true, passive: true });
+  window.addEventListener("resize", scheduleHeaderIfThemed);
   // Besides scrolling, the check is only needed when the page changed or
   // Spotify drew a new header or photo. (It measures the page, which makes the
   // browser work out the layout: running it on every update, every 1.5 s and
@@ -910,11 +953,9 @@ export function startPlaylistTheme(): void {
     requestAnimationFrame(update);
   };
 
-  const isOurs = (node: Node) => (node as Element).matches?.(`.${SKY_CLASS}, .${SKY_CLASS} *, .${RAIL_CLASS}, [${MIX_ATTR}], [${MIX_ATTR}] *`);
   const observer = new MutationObserver((mutations) => {
-    // Ignore our own changes, or we'd loop.
-    const ours = mutations.every((m) => isOurs(m.target) || (m.type === "childList" && [...m.addedNodes, ...m.removedNodes].every(isOurs)));
-    if (!ours) schedule();
+    // Ignore our own changes (or we'd loop) and the tone view's rings.
+    if (!onlyPrismChanges(mutations, `${THEME_ELEMENTS}, ${TONE_ELEMENTS}`)) schedule();
   });
   // Artist pages: fade the pinned photo out over its own height while scrolling.
   // Home: fade the sky band out over its own height.

@@ -273,8 +273,19 @@ function openPlayingList(): void {
 // so they must work. Spotify sets it again on its redraws: runs every check.
 function keepUsable(): void {
   document.querySelectorAll<HTMLElement>(".Root__main-view, .Root__nav-bar").forEach((el) => {
+    watchInert(el); // Spotify may have rebuilt it: watch the new one too
     if (el.inert) el.inert = false;
   });
+}
+
+// Undoes Spotify's inert at once (not only on the next check). Set up by
+// startLyricsSplit; each element is watched once.
+let inertWatch: MutationObserver | null = null;
+const inertWatched = new WeakSet<Element>();
+function watchInert(el: Element): void {
+  if (!inertWatch || inertWatched.has(el)) return;
+  inertWatched.add(el);
+  inertWatch.observe(el, { attributes: true, attributeFilter: ["inert"] });
 }
 
 const ICONS: Record<LyricsLayout, string> = {
@@ -492,8 +503,11 @@ function syncHandle(split: boolean): void {
 
 // Side by side with a themed lyrics view: one shared sky behind both halves
 // (see ONE SKY in the CSS). Rebuilt when the theme changes or the area's
-// width changes a lot (its star count follows the size); removed otherwise.
-function syncSharedSky(split: boolean): void {
+// width changes a lot (its star count follows the size; that rebuild waits
+// until the size has settled for SKY_REBUILD_MS, not mid-drag); removed otherwise.
+const SKY_REBUILD_MS = 250;
+let skyRebuildTimer = 0;
+function syncSharedSky(split: boolean, rebuildNow = false): void {
   const top = document.querySelector(".Root__top-container");
   const existing = document.querySelector<HTMLElement>(`.${SHARED_SKY_CLASS}`);
   const theme = split ? lyricsSkyTheme() : "none";
@@ -508,6 +522,12 @@ function syncSharedSky(split: boolean): void {
     const width = existing.getBoundingClientRect().width;
     if (Math.abs(width - builtWidth) <= builtWidth * 0.25) {
       document.documentElement.setAttribute(ONE_SKY_ATTR, "");
+      return;
+    }
+    if (!rebuildNow) {
+      document.documentElement.setAttribute(ONE_SKY_ATTR, "");
+      window.clearTimeout(skyRebuildTimer);
+      skyRebuildTimer = window.setTimeout(() => syncSharedSky(wasSplit, true), SKY_REBUILD_MS);
       return;
     }
   }
@@ -566,10 +586,18 @@ export function startLyricsSplit(): void {
   };
   new MutationObserver(hook).observe(top, { childList: true });
   // Undo Spotify's inert at once (not only on the next check).
-  const inertWatch = new MutationObserver(() => {
+  inertWatch = new MutationObserver(() => {
     if (wasSplit) keepUsable();
   });
-  top.querySelectorAll(":scope > .Root__main-view, :scope > .Root__nav-bar").forEach((el) => inertWatch.observe(el, { attributes: true, attributeFilter: ["inert"] }));
-  window.addEventListener("resize", update);
+  top.querySelectorAll(":scope > .Root__main-view, :scope > .Root__nav-bar").forEach(watchInert);
+  // At most one check per frame while the window is being resized.
+  let resizeFrame = 0;
+  window.addEventListener("resize", () => {
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      update();
+    });
+  });
   hook();
 }

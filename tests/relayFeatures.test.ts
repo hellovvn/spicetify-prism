@@ -38,6 +38,9 @@ describe("relay feature counts", () => {
     expect(parseFeatureReport({ counts: { grow: 1.5 } }).ok).toBe(false);
     expect(parseFeatureReport({ counts: { grow: 10_000 } }).ok).toBe(false);
     expect(parseFeatureReport("hi").ok).toBe(false);
+    // Older installs still send the removed "own_lastfm_key" setting: ignored, not refused.
+    const old = parseFeatureReport({ settings: ["own_lastfm_key", "uses_tones"] });
+    expect(old.ok && old.report.settings).toEqual(["uses_tones"]);
     const odd = parseFeatureReport({ theme: "<script>", version: "Spotify 1.2" });
     expect(odd.ok && odd.report).toMatchObject({ theme: "none", version: "unknown", counts: {}, settings: [] });
   });
@@ -46,13 +49,13 @@ describe("relay feature counts", () => {
     expect([...THEMES]).toEqual(PLAYLIST_THEMES.map((t) => t.id));
   });
 
-  it("adds counts every time, but a person's settings once a day", () => {
+  it("adds a person's counts and settings once a day (repeats can't inflate them)", () => {
     const report = { counts: { grow: 1 }, settings: ["side_panel" as const], theme: "stars", version: "0.1.2" };
     let day = addReport(emptyFeatureDay(), report, true);
     day = addReport(day, report, false);
     expect(day).toEqual({
       sharing: 1,
-      counts: { grow: 2 },
+      counts: { grow: 1 },
       settings: { side_panel: 1 },
       themes: { stars: 1 },
       versions: { "0.1.2": 1 },
@@ -70,7 +73,7 @@ describe("relay feature counts", () => {
       expect(value).not.toContain("203.0.113.7");
     }
     const [today] = await readFeatures(kv, day1, 2);
-    expect(today).toMatchObject({ day: "2026-11-27", sharing: 2, counts: { merge: 3 } });
+    expect(today).toMatchObject({ day: "2026-11-27", sharing: 2, counts: { merge: 2 } });
   });
 
   it("counts a sender as one of the day's users, without counting anyone twice", async () => {

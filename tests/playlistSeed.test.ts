@@ -88,6 +88,38 @@ describe("scoreAgainstPlaylist", () => {
     const closest = closestSeedSongs(seedSongs, song("x", [t("rock")], 161), 2);
     expect(closest.map((s) => s.uri)).toEqual(["spotify:track:k2", "spotify:track:k1"]);
   });
+
+  test("closest songs: ties keep playlist order; none sharing = closest tempo", () => {
+    const same = [song("a", [t("rock")], 100), song("b", [t("rock")], 100), song("c", [t("rock")], 100), song("d", [t("rock")], 100)];
+    expect(closestSeedSongs(same, song("x", [t("rock")], 100)).map((s) => s.uri)).toEqual(
+      ["a", "b", "c"].map((id) => `spotify:track:${id}`)
+    );
+    const noneShare = [song("a", [t("jazz")], 40), song("b", [t("jazz")], 150), song("c", [t("jazz")], 98)];
+    expect(closestSeedSongs(noneShare, song("x", [t("rock")], 100), 2).map((s) => s.uri)).toEqual([
+      "spotify:track:c",
+      "spotify:track:a", // 40 and 150 both score 0 on tempo: a tie, so playlist order
+    ]);
+  });
+
+  test("closest songs only use the genres still switched on", () => {
+    // Slow seed songs share "lo-fi" with the candidate (half their tags), the
+    // fast ones share "rock" (a third of theirs).
+    const mixed = [
+      song("s1", [t("lo-fi"), t("jazz")], 100),
+      song("s2", [t("lo-fi"), t("jazz")], 102),
+      song("s3", [t("lo-fi"), t("jazz")], 104),
+      song("f1", [t("rock"), t("jazz"), t("metal")], 150),
+      song("f2", [t("rock"), t("jazz"), t("metal")], 152),
+      song("f3", [t("rock"), t("jazz"), t("metal")], 154),
+    ];
+    const candidate = song("x", [t("lo-fi"), t("rock")], 152);
+    const allOn = scoreAgainstPlaylist({ tags: [t("lo-fi"), t("rock"), t("jazz"), t("metal")], songs: mixed }, candidate);
+    expect(allOn.bpmScore).toBe(0); // compared with the slow lo-fi songs
+    // "lo-fi" switched off: the slow songs no longer share a kept genre with
+    // the candidate, so it's compared with the fast rock songs.
+    const loFiOff = scoreAgainstPlaylist({ tags: [t("rock"), t("jazz"), t("metal")], songs: mixed }, candidate);
+    expect(loFiOff.bpmScore).toBeGreaterThan(0.9);
+  });
 });
 
 describe("typicalSongs", () => {

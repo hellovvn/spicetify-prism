@@ -55,6 +55,13 @@ export function ToneEditor({ playlist, loadName, loadSongs, saved, onSave, onRem
     saved ?? { genres: [], moods: [], tempo: "any" }
   );
   const [query, setQuery] = React.useState("");
+  // Set by every change you make, so the suggestion (it arrives with the
+  // songs) never overwrites something you already picked.
+  const touched = React.useRef(false);
+  const edit = (next: typeof tone) => {
+    touched.current = true;
+    setTone(next);
+  };
 
   React.useEffect(() => {
     let stopped = false;
@@ -64,7 +71,7 @@ export function ToneEditor({ playlist, loadName, loadSongs, saved, onSave, onRem
         if (stopped) return;
         setSongs(list);
         // A new tone starts from what the playlist already sounds like.
-        if (!saved) setTone(suggestTone(list.map(asToneSong)));
+        if (!saved && !touched.current) setTone(suggestTone(list.map(asToneSong)));
       })
       .catch((e) => !stopped && setError(describeError(e)));
     return () => {
@@ -144,7 +151,7 @@ export function ToneEditor({ playlist, loadName, loadSongs, saved, onSave, onRem
           />
           <div style={styles.chips} data-prism="tone-genres">
             {[...missing, ...picked, ...shown].map((c) => (
-              <PickChip key={c.name} kind="genre" choice={c} on={tone.genres.includes(c.name)} onToggle={() => setTone({ ...tone, genres: toggle(tone.genres, c.name) })} />
+              <PickChip key={c.name} kind="genre" choice={c} on={tone.genres.includes(c.name)} onToggle={() => edit({ ...tone, genres: toggle(tone.genres, c.name) })} />
             ))}
             {shown.length === 0 && <span style={styles.line}>{q ? `No genre matches "${query}".` : "No genres found for these songs on MusicBrainz."}</span>}
           </div>
@@ -152,7 +159,7 @@ export function ToneEditor({ playlist, loadName, loadSongs, saved, onSave, onRem
           <span className="prism-heading">Moods (from the lyrics)</span>
           <div style={styles.chips} data-prism="tone-moods">
             {choices.moods.map((c) => (
-              <PickChip key={c.name} kind="mood" choice={c} on={tone.moods.includes(c.name as Mood)} onToggle={() => setTone({ ...tone, moods: toggle(tone.moods, c.name) as Mood[] })} />
+              <PickChip key={c.name} kind="mood" choice={c} on={tone.moods.includes(c.name as Mood)} onToggle={() => edit({ ...tone, moods: toggle(tone.moods, c.name) as Mood[] })} />
             ))}
             {choices.moods.length === 0 && <span style={styles.line}>No lyrics moods were found in these songs.</span>}
           </div>
@@ -167,7 +174,7 @@ export function ToneEditor({ playlist, loadName, loadSongs, saved, onSave, onRem
                 type="button"
                 className={tone.tempo === band.value ? "on" : ""}
                 aria-pressed={tone.tempo === band.value}
-                onClick={() => setTone({ ...tone, tempo: band.value as TempoBand })}
+                onClick={() => edit({ ...tone, tempo: band.value as TempoBand })}
                 data-prism={`tone-tempo-${band.value}`}
               >
                 {band.label}

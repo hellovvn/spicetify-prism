@@ -39,6 +39,20 @@
     $zip = Join-Path $work $asset.name
     Say "Downloading $($asset.name)..."
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
+
+    # Check the download against the checksum GitHub lists for the release file.
+    $digest = [string]$asset.digest
+    if ($digest -like "sha256:*") {
+      $expected = $digest.Substring(7).ToLowerInvariant()
+      $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+      if ($actual -ne $expected) {
+        Say "The download is damaged (its checksum doesn't match GitHub's). Nothing was changed. Please try again."
+        return
+      }
+    } else {
+      Say "GitHub lists no checksum for this file, so the download wasn't checked."
+    }
+
     Expand-Archive -Path $zip -DestinationPath $work -Force
 
     $newApp = Join-Path $work "prism"
@@ -47,10 +61,23 @@
       return
     }
 
-    # 3. Replace only the prism folder
+    # 3. Replace only the prism folder. The old one is set aside first and only deleted once
+    #    the new one is in place; if copying fails, the old one is put back.
+    #    (Copy-Item, not Move-Item: the temp folder can be on another drive.)
     $target = Join-Path $customApps "prism"
-    if (Test-Path $target) { Remove-Item -Recurse -Force $target }
-    Move-Item $newApp $target
+    $backup = Join-Path $customApps "prism.old-backup"
+    if (Test-Path $backup) { Remove-Item -Recurse -Force $backup }
+    $hadOld = Test-Path $target
+    if ($hadOld) { Rename-Item -Path $target -NewName "prism.old-backup" }
+    try {
+      Copy-Item -Path $newApp -Destination $target -Recurse
+    } catch {
+      if (Test-Path $target) { Remove-Item -Recurse -Force $target -ErrorAction SilentlyContinue }
+      if ($hadOld) { Rename-Item -Path $backup -NewName "prism" }
+      Say "Couldn't copy Prism into $customApps. Your old Prism was kept. ($($_.Exception.Message))"
+      return
+    }
+    if ($hadOld) { Remove-Item -Recurse -Force $backup -ErrorAction SilentlyContinue }
     Say "Installed $($release.tag_name) in $target"
   } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue

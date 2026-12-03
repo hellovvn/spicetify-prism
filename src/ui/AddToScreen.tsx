@@ -31,8 +31,12 @@ export function AddToScreen({ song: initialSong, playing, find, add, describeErr
   const [result, setResult] = React.useState<SongFits | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<Record<string, AddStatus>>({});
+  // Goes up every time the song changes, so an add that finishes after you
+  // picked "Another song" doesn't mark the new song's row.
+  const songTurn = React.useRef(0);
 
   React.useEffect(() => {
+    songTurn.current++;
     if (!song) return;
     let live = true;
     setResult(null);
@@ -49,12 +53,13 @@ export function AddToScreen({ song: initialSong, playing, find, add, describeErr
 
   async function addTo(fit: { uri: string; name: string }) {
     if (!result) return;
+    const turn = songTurn.current;
     setStatus((s) => ({ ...s, [fit.uri]: "adding" }));
     try {
       await add(fit, result.song);
-      setStatus((s) => ({ ...s, [fit.uri]: "added" }));
+      if (turn === songTurn.current) setStatus((s) => ({ ...s, [fit.uri]: "added" }));
     } catch (e) {
-      setStatus((s) => ({ ...s, [fit.uri]: { error: describeError(e) } }));
+      if (turn === songTurn.current) setStatus((s) => ({ ...s, [fit.uri]: { error: describeError(e) } }));
     }
   }
 

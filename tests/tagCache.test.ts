@@ -78,3 +78,22 @@ describe("TagCache", () => {
     expect(cache.get("spotify:track:a", 0)?.tags.map((t) => t.name)).toEqual(["melancholic"]);
   });
 });
+
+describe("TagCache.absorb (two scans saving at once)", () => {
+  test("keeps both scans' new songs; the newer entry wins for the same song", () => {
+    const stored = new TagCache();
+    stored.set("other-scan", value, NOW);
+    stored.set("both", empty, NOW + 5);
+    const mine = new TagCache();
+    mine.set("mine", value, NOW);
+    mine.set("both", value, NOW + 1); // older than the stored one
+    stored.absorb(mine);
+    expect(stored.get("other-scan", NOW)).not.toBeNull();
+    expect(stored.get("mine", NOW)).not.toBeNull();
+    expect(stored.get("both", NOW + 5)?.tags).toEqual([]);
+    const newer = new TagCache();
+    newer.set("both", value, NOW + 9);
+    stored.absorb(newer);
+    expect(stored.get("both", NOW + 9)?.tags[0].name).toBe("r&b");
+  });
+});

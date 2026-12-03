@@ -3,7 +3,10 @@
 //
 // Everything in a report is untrusted (anyone can call the relay), so this module
 // checks every field's type and size and makes the text safe to post:
-// - "@name" would notify that GitHub user, so a zero-width space is put after the "@".
+// - "@name" would notify that GitHub user, so a zero-width space is put after the "@"
+//   (also after "&#64;", "&commat;", "&#x40;" and the fullwidth "＠", which can show as "@").
+// - "#123" / "owner/repo#123" / "GH-123" would link (and cross-reference) an issue, so a
+//   zero-width space is put after the "#" / "GH-" too.
 // - Auto-attached details go in a code block, so they can't add links or formatting.
 
 export type ReportKind = "bug" | "idea";
@@ -97,11 +100,11 @@ export function parseReport(raw: unknown): ParseResult {
 
 /** Builds the GitHub issue for a report that passed parseReport. */
 export function buildIssue(report: ReportInput): IssueDraft {
-  const title = `[${KIND_TITLES[report.kind]}] ${noMentions(report.title)}`;
+  const title = `[${KIND_TITLES[report.kind]}] ${defuse(report.title)}`;
 
   const parts: string[] = [];
   for (const f of report.fields) {
-    parts.push(`### ${noMentions(f.label)}\n\n${noMentions(f.text)}`);
+    parts.push(`### ${defuse(f.label)}\n\n${defuse(f.text)}`);
   }
 
   const details = report.details ? Object.entries(report.details) : [];
@@ -119,14 +122,30 @@ export function buildIssue(report: ReportInput): IssueDraft {
   };
 }
 
-/** "@someone" -> "@​someone", so posting the issue never notifies anyone. */
+const ZWSP = "​";
+
+/** "@someone" -> "@​someone", so posting the issue never notifies anyone. Also the
+ * HTML-entity and fullwidth forms of "@", which GitHub may show as a plain "@". */
 export function noMentions(text: string): string {
-  return text.replace(/@(?=[A-Za-z0-9_-])/g, "@​");
+  return text
+    .replace(/@(?=[A-Za-z0-9_-])/g, `@${ZWSP}`)
+    .replace(/(&#0*64;|&#x0*40;|&commat;|＠)(?=[A-Za-z0-9_-])/gi, `$1${ZWSP}`);
+}
+
+/** "#123", "owner/repo#123", "GH-123" -> a zero-width space after the "#" / "GH-", so
+ * posting the issue never links or cross-references another issue or pull request. */
+export function noIssueRefs(text: string): string {
+  return text.replace(/#(?=\d)/g, `#${ZWSP}`).replace(/\b(GH-)(?=\d)/gi, `$1${ZWSP}`);
+}
+
+/** Everything a report's text goes through before it is posted. */
+export function defuse(text: string): string {
+  return noIssueRefs(noMentions(text));
 }
 
 /** For text inside the details code block: one line, no backticks (can't close the block). */
 function plain(text: string): string {
-  return noMentions(oneLine(text).replace(/`/g, "'"));
+  return defuse(oneLine(text).replace(/`/g, "'"));
 }
 
 function oneLine(text: string): string {

@@ -55,7 +55,6 @@ const LABELS = {
 const SETTING_LABELS = {
   lyrics_look: "Prism lyrics look on",
   side_panel: "Side panel stats on",
-  own_lastfm_key: "Own Last.fm key",
   uses_tones: "Has a tone",
   uses_playlist_themes: "Has a playlist theme",
 };

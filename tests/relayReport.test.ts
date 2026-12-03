@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { generateKeyPairSync, createVerify } from "node:crypto";
-import { buildIssue, noMentions, parseReport, LIMITS } from "../relay/src/report";
+import { buildIssue, noIssueRefs, noMentions, parseReport, LIMITS } from "../relay/src/report";
+import { declaredTooLong, hashPepper, senderId } from "../relay/src/limits";
 import { importPrivateKey, makeAppJwt } from "../relay/src/githubAuth";
 
 const good = {
@@ -78,6 +79,67 @@ describe("buildIssue", () => {
 describe("noMentions", () => {
   it("leaves a lone @ alone", () => {
     expect(noMentions("meet @ 5")).toBe("meet @ 5");
+  });
+
+  it("defuses the HTML-entity and fullwidth forms of @", () => {
+    for (const at of ["&#64;", "&#064;", "&#x40;", "&#X40;", "&commat;", "\uFF20"]) {
+      expect(noMentions(`hi ${at}hellovvn`)).toBe(`hi ${at}\u200Bhellovvn`);
+    }
+    expect(noMentions("&commat; alone")).toBe("&commat; alone");
+  });
+});
+
+describe("noIssueRefs", () => {
+  it("defuses #123, owner/repo#123 and GH-123", () => {
+    expect(noIssueRefs("see #12")).toBe("see #\u200B12");
+    expect(noIssueRefs("hellovvn/spicetify-prism#7")).toBe("hellovvn/spicetify-prism#\u200B7");
+    expect(noIssueRefs("like GH-42")).toBe("like GH-\u200B42");
+  });
+
+  it("leaves headings, colours and words alone", () => {
+    expect(noIssueRefs("### Title #tag #fff")).toBe("### Title #tag #fff");
+    expect(noIssueRefs("BGH-1x")).toBe("BGH-1x");
+  });
+
+  it("is applied to the title, answers and details", () => {
+    const r = parseReport({
+      kind: "bug",
+      title: "Like #5",
+      fields: [{ label: "What happened?", text: "same as owner/repo#9 and &#64;x" }],
+      details: { Note: "#3" },
+    });
+    if (!r.ok) throw new Error(r.error);
+    const issue = buildIssue(r.report);
+    expect(issue.title).not.toMatch(/#\d/);
+    expect(issue.body).not.toMatch(/#\d/);
+    expect(issue.body).not.toMatch(/&#64;[a-z]/);
+  });
+});
+
+describe("rate-limit helpers", () => {
+  it("keys IPv4 by the full address and IPv6 by its /64", () => {
+    expect(senderId("203.0.113.7")).toBe("203.0.113.7");
+    expect(senderId("2001:db8:85a3:12:1:2:3:4")).toBe("2001:db8:85a3:12::/64");
+    expect(senderId("2001:DB8:85a3:0012:ffff::1")).toBe("2001:db8:85a3:12::/64");
+    expect(senderId("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(senderId("::1")).toBe("0:0:0:0::/64");
+    expect(senderId("::ffff:1.2.3.4")).toBe("0:0:0:0::/64");
+    expect(senderId("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    // two addresses in the same /64 are one sender
+    expect(senderId("2001:db8:1:2::aaaa")).toBe(senderId("2001:db8:1:2:ffff:1:2:3"));
+  });
+
+  it("uses USAGE_PEPPER, else STATS_TOKEN", () => {
+    expect(hashPepper({ USAGE_PEPPER: " p ", STATS_TOKEN: "t" })).toBe("p");
+    expect(hashPepper({ USAGE_PEPPER: "  ", STATS_TOKEN: "t" })).toBe("t");
+    expect(hashPepper({})).toBe("");
+  });
+
+  it("rejects a declared body size over the limit", () => {
+    expect(declaredTooLong("20001", 20_000)).toBe(true);
+    expect(declaredTooLong("20000", 20_000)).toBe(false);
+    expect(declaredTooLong(null, 20_000)).toBe(false);
+    expect(declaredTooLong("abc", 20_000)).toBe(false);
   });
 });
 

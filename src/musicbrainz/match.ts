@@ -83,6 +83,24 @@ export interface ListenBrainzTags {
   artist: RawTag[];
 }
 
+// Is this ListenBrainz's real answer for the recording? Only two shapes count:
+// an object keyed by the recording's id (known recording), or an empty {}
+// (unknown recording = no labels). Anything else is an error that must NOT be
+// cached as "no genres": a thrown Error, { status: 503, message }, { code,
+// error }... (an error object would otherwise look like "{} with no id").
+export function isListenBrainzAnswer(data: unknown, recordingId: string): boolean {
+  if (data === null || typeof data !== "object" || Array.isArray(data) || data instanceof Error) return false;
+  const answer = data as Record<string, unknown>;
+  const keys = Object.keys(answer);
+  if (keys.length === 0) return true;
+  const entry = answer[recordingId];
+  if (entry !== null && typeof entry === "object") return true;
+  // Keyed by another id (e.g. a merged recording): still an answer (no labels
+  // for ours), as long as it holds only recording entries and no error fields.
+  if (["status", "code", "error", "message"].some((key) => key in answer)) return false;
+  return keys.every((key) => answer[key] !== null && typeof answer[key] === "object");
+}
+
 // ListenBrainz's metadata answer for one recording:
 //   { "<id>": { tag: { recording: [{tag, count}], release_group: [...], artist: [...] } } }
 // Each level is scaled to 0-100 first, so a much-voted album label doesn't

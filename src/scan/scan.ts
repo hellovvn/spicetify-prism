@@ -40,7 +40,8 @@ export interface ScanProgress {
 
 export interface ScanDeps {
   getAudio: (uris: string[]) => Promise<Map<string, AudioAttributes | null>>;
-  getTags: (song: { name: string; artists: string[] }) => Promise<SongTagsResult>;
+  // shouldStop: the lookup may give up early on Cancel (any error is fine).
+  getTags: (song: { name: string; artists: string[] }, shouldStop: () => boolean) => Promise<SongTagsResult>;
   cache: TagCache;
   saveCache: () => void;
   clock: Clock;
@@ -132,8 +133,9 @@ export async function scanSongs(
         progress.fromCache++;
       } else {
         for (let attempt = 0; attempt <= maxRetries; attempt++) {
+          if (stop()) return; // Cancel: this song counts as not reached
           try {
-            const result = await deps.getTags(track);
+            const result = await deps.getTags(track, stop);
             tags = result.tags;
             deps.cache.set(track.uri, { tags, matchedTitle: result.matchedTitle }, deps.clock.now());
             if (++unsaved >= saveEvery) {
@@ -146,8 +148,10 @@ export async function scanSongs(
               fatal = error; // stops the pool; reported after it ends
               return;
             }
+            if (stop()) return; // stopped mid-lookup: not reached, not a failure
             if (deps.isRateLimit(error) && attempt < maxRetries) {
-              await deps.clock.sleep(retryDelayMs * 2 ** attempt); // 10 s, 20 s, 40 s ("exponential backoff")
+              // 10 s, 20 s, 40 s ("exponential backoff"), cut short by Cancel.
+              await sleepUnlessStopped(deps.clock, retryDelayMs * 2 ** attempt, stop);
               continue;
             }
             console.warn(`[Prism] tags failed for ${track.name}`, error);
@@ -179,6 +183,15 @@ export async function scanSongs(
   const songs = results.filter((song): song is ScannedSong => song !== undefined);
   if (moodFailed > 0) console.log(`[Prism] lyrics mood skipped for ${moodFailed} songs (Spotify limit); next scan retries them`);
   return { songs, cancelled: songs.length < tracks.length, moodFailed };
+}
+
+// Sleeps `ms` in slices of at most STOP_CHECK_MS, so Cancel never waits out
+// a long retry pause.
+const STOP_CHECK_MS = 500;
+async function sleepUnlessStopped(clock: Clock, ms: number, stop: () => boolean): Promise<void> {
+  for (let left = ms; left > 0 && !stop(); left -= STOP_CHECK_MS) {
+    await clock.sleep(Math.min(STOP_CHECK_MS, left));
+  }
 }
 
 // "About 3 min left": based on how long the songs looked up SO FAR took.

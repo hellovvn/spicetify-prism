@@ -3,6 +3,20 @@
 
 import { DRIFT_BELOW } from "../tone/tone";
 
+// What the tone view adds to Spotify's page: the strip and the rings.
+export const TONE_STRIP_ATTR = "data-prism-tone-strip";
+export const TONE_RING_CLASS = "prism-tone-ring";
+export const TONE_ELEMENTS = `.${TONE_RING_CLASS}, [${TONE_STRIP_ATTR}]`;
+
+// True when a batch of page changes only touched Prism's own elements
+// (`selector`: matching elements or anything inside them). The tone view and
+// the playlist theme both watch the main view; each skips changes made by
+// EITHER of them, so one's inserts don't make the other redo its work.
+export function onlyPrismChanges(mutations: Pick<MutationRecord, "target" | "addedNodes" | "removedNodes">[], selector: string): boolean {
+  const ours = (node: Node) => !!(node as Element).closest?.(selector);
+  return mutations.every((m) => ours(m.target) || [...m.addedNodes, ...m.removedNodes].every(ours));
+}
+
 // "/playlist/<22-character id>" -> "spotify:playlist:<id>", else null.
 export function playlistUriFromPath(path: string | undefined): string | null {
   const match = /^\/playlist\/([A-Za-z0-9]{22})\/?$/.exec(path ?? "");

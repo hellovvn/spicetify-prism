@@ -71,8 +71,16 @@ export async function getSources(): Promise<SourceOption[]> {
   return [...likedSongs, ...flattenRootlist(root?.items)];
 }
 
-// All songs in one source (a playlist or Liked Songs). READ-ONLY.
-// limit: 10000 gets everything in one go (checked: ~0.1 s for 227 songs).
+// Is this playlist (still) in the user's library? Empty ones count too
+// (getSources skips those). Grow uses it before finishing a half-made playlist,
+// so songs never go into one the user has deleted in the meantime.
+export async function isInRootlist(uri: string): Promise<boolean> {
+  const root = await Spicetify.Platform.RootlistAPI.getContents();
+  const has = (items: any[] | undefined): boolean =>
+    (items ?? []).some((item) => item?.uri === uri || (item?.type === "folder" && has(item.items)));
+  return has(root?.items);
+}
+
 // A playlist's current name (read-only). null if Spotify can't tell us.
 export async function getPlaylistName(uri: string): Promise<string | null> {
   const metadata = await Spicetify.Platform.PlaylistAPI.getMetadata(uri);
@@ -87,10 +95,41 @@ export async function getPlaylistCover(uri: string): Promise<string | null> {
   return typeof url === "string" ? url : null;
 }
 
+// All songs in one source (a playlist or Liked Songs). READ-ONLY.
+// Podcast episodes and local files are left out (see toScanTracks).
 export async function getSourceTracks(uri: string): Promise<ScanTrack[]> {
-  const page =
+  return (await getSourceContents(uri)).tracks;
+}
+
+// The same, plus how many items were left out (podcast episodes, local files,
+// broken entries): Merge says so and keeps those playlists' names.
+export async function getSourceContents(uri: string): Promise<{ tracks: ScanTrack[]; skipped: number }> {
+  const items = await readAllPages((offset, limit) =>
     uri === LIKED_SONGS_URI
-      ? await Spicetify.Platform.LibraryAPI.getTracks({ limit: 10000 })
-      : await Spicetify.Platform.PlaylistAPI.getContents(uri, { limit: 10000 });
-  return toScanTracks(page?.items);
+      ? Spicetify.Platform.LibraryAPI.getTracks({ offset, limit })
+      : Spicetify.Platform.PlaylistAPI.getContents(uri, { offset, limit })
+  );
+  const tracks = toScanTracks(items);
+  return { tracks, skipped: items.length - tracks.length };
+}
+
+// Spotify's lists come in pages of { items, totalLength }. PAGE_SIZE 10000
+// usually gets everything in one go (checked: ~0.1 s for 227 songs); bigger
+// lists are read page by page until totalLength (or an empty page).
+// Exported for tests (tests/read.test.ts).
+const PAGE_SIZE = 10000;
+export async function readAllPages(
+  readPage: (offset: number, limit: number) => Promise<{ items?: any[]; totalLength?: number } | null | undefined>,
+  pageSize = PAGE_SIZE
+): Promise<any[]> {
+  const items: any[] = [];
+  for (;;) {
+    const page = await readPage(items.length, pageSize);
+    const got = Array.isArray(page?.items) ? page!.items : [];
+    items.push(...got);
+    if (got.length === 0) return items;
+    // With a totalLength, read until we have it all (Spotify may send smaller
+    // pages than asked); without one, a short page is the last.
+    if (typeof page?.totalLength === "number" ? items.length >= page.totalLength : got.length < pageSize) return items;
+  }
 }

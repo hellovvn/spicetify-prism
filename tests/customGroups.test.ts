@@ -188,6 +188,12 @@ describe("sortIntoGroups", () => {
     expect(result.groups.map((g) => g.name)).toEqual(["Mine", "Mine 2"]);
   });
 
+  test("a number never repeats a name another group already has", () => {
+    const named = [group("a", ["r&b"], [], "Love"), group("b", ["indie"], [], "Love 2"), group("c", ["hip hop"], [], "Love")];
+    const result = sortIntoGroups(all, named, { overlap: false, focus: "balanced" });
+    expect(result.groups.map((g) => g.name)).toEqual(["Love", "Love 2", "Love 3"]);
+  });
+
   test("same songs in any order give the same groups", () => {
     const a = sortIntoGroups(all, groups, { overlap: true, focus: "genre" });
     const b = sortIntoGroups([...all].reverse(), groups, { overlap: true, focus: "genre" });

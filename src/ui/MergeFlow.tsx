@@ -17,6 +17,7 @@ import type { SourceOption } from "../sources/sources";
 import type { ScanTrack } from "../scan/tracks";
 import { defaultMergeName, mergeSongs } from "../merge/mergePlaylists";
 import { mergedName, type MergeResult } from "../spotify/write";
+import { getSourceContents } from "../spotify/read";
 import { SourcePicker } from "./SourcePicker";
 import { SCREEN_HEIGHT } from "./styles";
 
@@ -25,27 +26,36 @@ export interface MergeChoice {
   tracks: ScanTrack[];
   sources: SourceOption[];
   renameSources: boolean;
+  keepNames?: { uri: string; reason: string }[]; // never renamed, whatever the switch says
 }
 
 export interface MergeFlowProps {
   loadSources: () => Promise<SourceOption[]>;
-  loadTracks: (uri: string) => Promise<ScanTrack[]>; // read-only
+  loadTracks: (uri: string) => Promise<ScanTrack[]>; // read-only (unused if loadContents is given)
+  // Read-only: the songs plus how many items (local files, podcast episodes)
+  // can't go into the merge. Defaults to getSourceContents (src/spotify/read.ts).
+  loadContents?: (uri: string) => Promise<{ tracks: ScanTrack[]; skipped: number }>;
   merge: (choice: MergeChoice) => Promise<MergeResult>;
   describeError: (error: unknown) => string;
   onCancel: () => void; // to the start page
   onOpenPlaylist: (uri: string) => void;
 }
 
+// A playlist with items that can't be merged keeps its name: renaming it
+// "[merged]" would claim all of it went into the merge.
+const leftOutReason = (count: number) => `${count} item${count === 1 ? "" : "s"} couldn't be merged`;
+
 // Why a playlist can't get the tag (shown on its row while the switch is on).
-function cantRenameReason(source: SourceOption): string | null {
+function cantRenameReason(source: SourceOption, skipped: number): string | null {
   if (!source.uri.startsWith("spotify:playlist:")) return "Liked Songs keeps its name";
   if (!source.canRename) return "not yours, keeps its name";
+  if (skipped > 0) return `${leftOutReason(skipped)}, keeps its name`;
   if (mergedName(source.name) === source.name) return "already tagged";
   return null;
 }
 
 export function MergeFlow(props: MergeFlowProps) {
-  const { loadSources, loadTracks, merge, describeError, onCancel, onOpenPlaylist } = props;
+  const { loadSources, merge, describeError, onCancel, onOpenPlaylist } = props;
   const [screen, setScreen] = React.useState<"pick" | "review">("pick");
   const [selected, setSelected] = React.useState<string[]>([]);
   const [picked, setPicked] = React.useState<SourceOption[]>([]);
@@ -72,7 +82,7 @@ export function MergeFlow(props: MergeFlowProps) {
       ) : (
         <MergeReview
           sources={picked}
-          loadTracks={loadTracks}
+          loadContents={props.loadContents ?? getSourceContents}
           merge={merge}
           describeError={describeError}
           onBack={() => setScreen("pick")}
@@ -86,16 +96,17 @@ export function MergeFlow(props: MergeFlowProps) {
 
 function MergeReview(props: {
   sources: SourceOption[];
-  loadTracks: MergeFlowProps["loadTracks"];
+  loadContents: NonNullable<MergeFlowProps["loadContents"]>;
   merge: MergeFlowProps["merge"];
   describeError: (error: unknown) => string;
   onBack: () => void;
   onOpen: (uri: string) => void;
   onFinish: () => void;
 }) {
-  const { sources, loadTracks, merge, describeError, onBack, onOpen, onFinish } = props;
+  const { sources, loadContents, merge, describeError, onBack, onOpen, onFinish } = props;
   const { ButtonPrimary, ButtonSecondary } = Spicetify.ReactComponent as any;
   const [lists, setLists] = React.useState<ScanTrack[][] | null>(null);
+  const [skipped, setSkipped] = React.useState<number[]>([]); // per playlist: items left out
   const [error, setError] = React.useState<string | null>(null);
   const [name, setName] = React.useState(() => defaultMergeName(sources.map((s) => s.name)));
   const [rename, setRename] = React.useState(true);
@@ -106,8 +117,12 @@ function MergeReview(props: {
   // Read every picked playlist's songs once (read-only).
   React.useEffect(() => {
     let closed = false;
-    Promise.all(sources.map((s) => loadTracks(s.uri)))
-      .then((all) => !closed && setLists(all))
+    Promise.all(sources.map((s) => loadContents(s.uri)))
+      .then((all) => {
+        if (closed) return;
+        setSkipped(all.map((c) => c.skipped));
+        setLists(all.map((c) => c.tracks));
+      })
       .catch((err) => {
         console.error("[Prism] reading playlists to merge failed", err);
         if (!closed) setError(describeError(err));
@@ -117,7 +132,10 @@ function MergeReview(props: {
     };
   }, []);
 
-  if (!lists) {
+  // Only when the songs change, not on every keystroke in the name box.
+  const plan = React.useMemo(() => (lists ? mergeSongs(lists) : null), [lists]);
+
+  if (!lists || !plan) {
     return (
       <div style={styles.centered} data-prism-state={error ? "merge-error" : "loading"}>
         {error ? (
@@ -137,13 +155,17 @@ function MergeReview(props: {
     );
   }
 
-  const plan = mergeSongs(lists);
   const cleanName = name.trim();
+  const leftOut = skipped.reduce((sum, n) => sum + n, 0);
+  const keepNames = sources
+    .map((s, i) => ({ uri: s.uri, count: skipped[i] ?? 0 }))
+    .filter((k) => k.count > 0)
+    .map((k) => ({ uri: k.uri, reason: leftOutReason(k.count) }));
   const start = async () => {
     setPhase("merging");
     setError(null);
     try {
-      const outcome = await merge({ name: cleanName, tracks: plan.tracks, sources, renameSources: rename });
+      const outcome = await merge({ name: cleanName, tracks: plan.tracks, sources, renameSources: rename, keepNames });
       setResult(outcome);
       setPhase("done");
       Spicetify.showNotification?.(`Created "${cleanName}" with ${plan.tracks.length} songs`);
@@ -178,6 +200,12 @@ function MergeReview(props: {
             </button>
           )}
         </p>
+        {leftOut > 0 && (
+          <p style={styles.sub} data-prism="merge-left-out">
+            {leftOut} item{leftOut === 1 ? "" : "s"} (local files or podcast episodes) can't be merged and{" "}
+            {leftOut === 1 ? "is" : "are"} left out.
+          </p>
+        )}
       </div>
 
       {showDuplicates && plan.duplicates > 0 && (
@@ -231,7 +259,7 @@ function MergeReview(props: {
 
       <div className="prism-glass-panel" style={styles.list} data-prism="merge-list">
         {sources.map((source, i) => {
-          const reason = cantRenameReason(source);
+          const reason = cantRenameReason(source, skipped[i] ?? 0);
           const done = result?.notRenamed.find((n) => n.name === source.name);
           let right: string;
           if (phase === "done") {

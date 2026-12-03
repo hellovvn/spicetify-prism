@@ -31,7 +31,7 @@ import { formatMood, topMoods, type MoodProfile } from "../mood/lyricsMood";
 import type { AudioAttributes } from "../spotify/audio";
 import { labelsFor, tagColour } from "./tagLabels";
 import { TagLabels } from "./GenreLabels";
-import { allShownSelected, clearShown, selectShown } from "../sources/sources";
+import { clearShown, selectShown } from "../sources/sources";
 import { growScorer, seedExclusions, seedName, seedTrackUris, type SeedData } from "../scoring/growSeed";
 import { SCREEN_HEIGHT } from "./styles";
 import { toggleTag as toggleInList } from "./tagSelection";
@@ -123,9 +123,9 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
   const chooseNewCount = (next: NewCount) => {
     setNewCount(next);
     saveNewCountText(String(next));
-    const newUris = newSongs.map((song) => song.uri);
+    const newUris = new Set(newSongs.map((song) => song.uri));
     const fresh = newPicks(newSongs, next);
-    setPicked((now) => [...now.filter((uri) => !newUris.includes(uri)), ...fresh]);
+    setPicked((now) => [...now.filter((uri) => !newUris.has(uri)), ...fresh]);
   };
 
   // Choosing a count RE-TICKS: exactly the best N are ticked afterwards
@@ -139,20 +139,24 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
   const { matches, noMatch } = ranking;
   // New finds, when shown, sit in the same best-first list as library songs.
   const shownNew = newCount === "off" ? [] : newSongs;
-  const recommendedNewUris = newPicks(shownNew, newCount);
-  const recommendedNew = shownNew.filter((m) => recommendedNewUris.includes(m.uri));
-  const recommendedLibrary = matches.filter((m) => recommendedUris.includes(m.uri));
+  // Sets for the look-ups below: with "All", lists can hold hundreds of songs.
+  const recommendedNewSet = new Set(newPicks(shownNew, newCount));
+  const recommendedSet = new Set(recommendedUris);
+  const pickedSet = new Set(picked);
+  const recommendedNew = shownNew.filter((m) => recommendedNewSet.has(m.uri));
+  const recommendedLibrary = matches.filter((m) => recommendedSet.has(m.uri));
   const recommended = mergeByScore(recommendedLibrary, recommendedNew);
   const more = mergeByScore(
-    matches.filter((m) => !recommendedUris.includes(m.uri)),
-    shownNew.filter((m) => !recommendedNewUris.includes(m.uri))
+    matches.filter((m) => !recommendedSet.has(m.uri)),
+    shownNew.filter((m) => !recommendedNewSet.has(m.uri))
   );
   // "Select all" (for the recommended list) reuses the playlist picker's helpers.
   const asRows = recommended.map((m) => ({ uri: m.uri, name: m.name, trackCount: 0, folder: null, owner: "" }));
-  const allTicked = allShownSelected(asRows, picked);
-  const someTicked = recommended.some((m) => picked.includes(m.uri));
+  // Same as the picker's allShownSelected, with the Set.
+  const allTicked = recommended.length > 0 && recommended.every((m) => pickedSet.has(m.uri));
+  const someTicked = recommended.some((m) => pickedSet.has(m.uri));
   // What goes into the playlist (after the seed): ticked songs, best first.
-  const pickedSongs = mergeByScore(matches, shownNew).filter((m) => picked.includes(m.uri));
+  const pickedSongs = mergeByScore(matches, shownNew).filter((m) => pickedSet.has(m.uri));
 
   // The line next to the New finds chips.
   const newStatusText = () => {
@@ -198,7 +202,7 @@ export function PreviewScreen({ seed, kept, songs, onBack, onCreate, describeErr
     >
       <input
         type="checkbox"
-        checked={picked.includes(song.uri)}
+        checked={pickedSet.has(song.uri)}
         onChange={() => setPicked(toggleInList(picked, song.uri))}
         className="prism-checkbox"
       />

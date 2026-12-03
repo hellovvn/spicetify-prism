@@ -1,7 +1,7 @@
 // Unit tests for Organize's grouping (step 13b). Run with: npm test
 
 import { describe, expect, test } from "vitest";
-import { groupSongs, titleCase, type GroupingSettings, type SongToGroup } from "../src/organize/grouping";
+import { groupSongs, titleCase, uniqueNames, type GroupingSettings, type SongToGroup } from "../src/organize/grouping";
 import type { SourcedTag } from "../src/tags/combineTags";
 import type { MoodProfile } from "../src/mood/lyricsMood";
 
@@ -147,5 +147,13 @@ describe("naming with artists", () => {
     const [group] = groupSongs(songs, { count: 1, overlap: false, focus: "genre" }).groups;
     expect(group.name).not.toMatch(/Oddfantag/);
     expect(group.name).toMatch(/Alternative/);
+  });
+});
+
+describe("uniqueNames", () => {
+  test("repeats get the lowest number no other name uses", () => {
+    expect(uniqueNames(["Love", "Love 2", "Love"])).toEqual(["Love", "Love 2", "Love 3"]);
+    expect(uniqueNames(["Love", "Love", "Love 2"])).toEqual(["Love", "Love 3", "Love 2"]);
+    expect(uniqueNames(["Jazz", "Jazz", "Jazz", "Rock"])).toEqual(["Jazz", "Jazz 2", "Jazz 3", "Rock"]);
   });
 });

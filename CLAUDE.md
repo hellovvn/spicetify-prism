@@ -859,7 +859,9 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   relay/README.md) that opens the issue as the GitHub App `prism-reports` (App ID 5928498,
   Issues read/write only, installed on spicetify-prism only). The App's .pem key lives ONLY as
   the Worker secret GITHUB_PRIVATE_KEY: never in Prism, never committed (*.pem is gitignored).
-  No replies to users (no contact field). Relay: 3/sender/hour, 50/day, @mentions defused,
+  No replies to users (no contact field). Relay: 1/sender/minute (Rate Limiting binding REPORT_BURST, atomic;
+  sender = IPv4 or IPv6 /64), 3/sender/hour, 50/day (KV, approximate; KV failure = 503, fail closed),
+  @mentions (also &#64; / fullwidth) and #123 issue refs defused,
   pure parts tested (tests/relayReport.test.ts).
   FORM (mockup "B", developer's pick 2026-11-25): Settings > "Help make Prism better" > "Report a
   bug" / "Suggest an idea" opens `src/ui/ReportScreen.tsx` INSIDE the Settings layer

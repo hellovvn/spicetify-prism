@@ -42,6 +42,17 @@ export class MoodCache {
     return entry.mood;
   }
 
+  // Takes in another copy's entries, the NEWER one winning per song. Used
+  // before saving: several scans (page, side panel, Tone view) each hold a
+  // copy, so each merges its finds into what's stored now instead of
+  // overwriting the others' (src/flow.ts saveTagCache / saveMoodCache).
+  absorb(other: MoodCache): void {
+    other.entries.forEach((entry, uri) => {
+      const mine = this.entries.get(uri);
+      if (!mine || entry.at >= mine.at) this.entries.set(uri, entry);
+    });
+  }
+
   set(uri: string, mood: MoodProfile | null, now: number): void {
     this.entries.set(uri, { mood, at: now });
   }

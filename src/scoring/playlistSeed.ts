@@ -84,37 +84,82 @@ export function tempoRange(audios: (AudioAttributes | null)[]): { min: number; m
 //   tags: against the KEPT blend chips (no shared genre = no match, as always)
 //   tempo/key/mood: the average over its CLOSEST_SONGS closest seed songs
 //   (closest = most shared tags; ties by tempo), each part over the songs
-//   where it's known.
+//   where it's known. Closeness only looks at the seed songs' tags that are
+//   still kept chips (seed.tags), so a genre switched off doesn't pull a song
+//   towards the seed songs that have it.
 export function scoreAgainstPlaylist(seed: { tags: SourcedTag[]; songs: Scorable[] }, song: Scorable): MatchDetails {
-  const tags = tagMatch(seed.tags, song.tags);
-  const partial = isPartial(seed.tags, song.tags);
-  if (!partial && tags.score === 0) return { score: 0, tagScore: 0, bpmScore: null, keyScore: null, moodScore: null, matchedTags: [] };
+  return playlistScorer(seed)(song);
+}
 
-  const closest = closestSeedSongs(seed.songs, song);
-  const average = (values: (number | null)[]) => {
-    const known = values.filter((value): value is number => value !== null);
-    return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
+// Same, for many candidates: the seed songs' kept tags are worked out once.
+export function playlistScorer(seed: { tags: SourcedTag[]; songs: Scorable[] }): (song: Scorable) => MatchDetails {
+  const keptNames = new Set(seed.tags.map((tag) => tag.name));
+  const seedSongs = seed.songs.map((s) => ({ song: s, tags: s.tags.filter((tag) => keptNames.has(tag.name)) }));
+  const forCloseness = seedSongs.map((s) => ({ ...s.song, tags: s.tags }));
+  return (song) => {
+    const tags = tagMatch(seed.tags, song.tags);
+    const partial = isPartial(seed.tags, song.tags);
+    if (!partial && tags.score === 0) return { score: 0, tagScore: 0, bpmScore: null, keyScore: null, moodScore: null, matchedTags: [] };
+
+    const closest = closestSeedSongs(forCloseness, song);
+    const average = (values: (number | null)[]) => {
+      const known = values.filter((value): value is number => value !== null);
+      return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
+    };
+    const bpmScore = average(closest.map((s) => (s.audio && song.audio ? bpmMatch(s.audio.bpm, song.audio.bpm) : null)));
+    const keyScore = average(closest.map((s) => (s.audio && song.audio ? keyMatch(s.audio.camelot, song.audio.camelot) : null)));
+    const moodScore = average(closest.map((s) => (s.mood && song.mood ? moodMatch(s.mood, song.mood) : null)));
+    if (partial) return partialScore(moodScore, bpmScore, keyScore);
+    return { ...combineParts(tags.score, moodScore, bpmScore, keyScore), matchedTags: tags.matched };
   };
-  const bpmScore = average(closest.map((s) => (s.audio && song.audio ? bpmMatch(s.audio.bpm, song.audio.bpm) : null)));
-  const keyScore = average(closest.map((s) => (s.audio && song.audio ? keyMatch(s.audio.camelot, song.audio.camelot) : null)));
-  const moodScore = average(closest.map((s) => (s.mood && song.mood ? moodMatch(s.mood, song.mood) : null)));
-  if (partial) return partialScore(moodScore, bpmScore, keyScore);
-  return { ...combineParts(tags.score, moodScore, bpmScore, keyScore), matchedTags: tags.matched };
 }
 
 // The seed songs most like this song: most shared tags first, then the
-// closest tempo. Seed songs sharing no tag are only used if none shares one.
+// closest tempo, then playlist order. Seed songs sharing no tag are only used
+// if none shares one.
+// Speed: called for every candidate with every seed song, so it keeps a
+// running top `count` instead of sorting the whole list, and only works out
+// tempo matches for the seed songs that can still make the cut.
 export function closestSeedSongs<T extends Scorable>(seedSongs: T[], song: Scorable, count = CLOSEST_SONGS): T[] {
-  const ranked = seedSongs.map((seedSong) => ({
-    seedSong,
-    tags: tagMatch(seedSong.tags, song.tags).score,
-    bpm: seedSong.audio && song.audio ? bpmMatch(seedSong.audio.bpm, song.audio.bpm) : 0,
-  }));
-  const sharing = ranked.filter((r) => r.tags > 0);
-  return (sharing.length > 0 ? sharing : ranked)
-    .sort((a, b) => b.tags - a.tags || b.bpm - a.bpm)
-    .slice(0, count)
-    .map((r) => r.seedSong);
+  if (count <= 0) return [];
+  // tagMatch only gives credit to tags that are equal or one inside the
+  // other word by word, so a seed song sharing no WORD with the song scores 0
+  // without asking it.
+  const songWords = new Set(flatWords(song.tags));
+  const tagScores = seedSongs.map((seedSong) =>
+    wordsOf(seedSong.tags).some((word) => songWords.has(word)) ? tagMatch(seedSong.tags, song.tags).score : 0
+  );
+  const anySharing = tagScores.some((score) => score > 0);
+  const top: { index: number; tags: number; bpm: number }[] = [];
+  seedSongs.forEach((seedSong, index) => {
+    const tags = tagScores[index];
+    if (anySharing && !(tags > 0)) return;
+    const last = top[top.length - 1];
+    if (top.length >= count && tags < last.tags) return; // can't make the cut
+    const bpm = seedSong.audio && song.audio ? bpmMatch(seedSong.audio.bpm, song.audio.bpm) : 0;
+    // Earlier songs win ties (like a stable sort), so it goes after every
+    // entry that's at least as good.
+    const better = (r: { tags: number; bpm: number }) => tags > r.tags || (tags === r.tags && bpm > r.bpm);
+    if (top.length >= count && !better(last)) return;
+    let at = top.length;
+    while (at > 0 && better(top[at - 1])) at--;
+    top.splice(at, 0, { index, tags, bpm });
+    if (top.length > count) top.pop();
+  });
+  return top.map((r) => seedSongs[r.index]);
+}
+
+// The words of a list of tags, split on spaces exactly like tagMatch's word
+// check (empty pieces kept). Cached per list: seed songs' tags never change.
+const flatWords = (tags: SourcedTag[]): string[] => ([] as string[]).concat(...tags.map((tag) => tag.name.split(" ")));
+const wordCache = new WeakMap<SourcedTag[], string[]>();
+function wordsOf(tags: SourcedTag[]): string[] {
+  let words = wordCache.get(tags);
+  if (!words) {
+    words = flatWords(tags);
+    wordCache.set(tags, words);
+  }
+  return words;
 }
 
 // The seed songs that best stand for the playlist (most of the kept genres),

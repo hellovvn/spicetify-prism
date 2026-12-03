@@ -18,7 +18,7 @@ import { version as PRISM_VERSION } from "../../package.json";
 import { createRateLimiter } from "../scan/limits";
 import type { SongTagLookup } from "../tags/getSongTags";
 import type { RawTag } from "../tags/rawTag";
-import { artistQuery, bestArtistTags, bestRecording, parseListenBrainzTags, recordingQuery } from "./match";
+import { artistQuery, bestArtistTags, bestRecording, isListenBrainzAnswer, parseListenBrainzTags, recordingQuery } from "./match";
 
 const USER_AGENT = `Prism/${PRISM_VERSION} ( https://github.com/hellovvn/spicetify-prism )`;
 const MUSICBRAINZ = "https://musicbrainz.org/ws/2";
@@ -47,37 +47,75 @@ export class GenreLookupError extends Error {
 
 export const isGenreLookupBusy = (error: unknown) => error instanceof GenreLookupError && error.busy;
 
+// The lookup was stopped part-way (Cancel). Not busy, so it's never retried.
+export class GenreLookupStopped extends GenreLookupError {
+  constructor() {
+    super("genre lookup stopped", false);
+  }
+}
+
 // One GET through CosmosAsync. Like the lyrics lookup (src/spotify/lyrics.ts),
 // CosmosAsync sometimes THROWS an error and sometimes RETURNS it as
-// { code, message }, so both are handled. Busy answers are retried up to 4
-// times here (2, 4, 8, 16 s) before giving up to the scan's own retries.
-async function getJson(url: string, wait: () => Promise<void>, isAnswer: (data: any) => boolean): Promise<any> {
+// { code, message }, so both are handled. A THROWN error is never an answer
+// (isAnswer only judges what CosmosAsync returned). Busy answers are retried
+// up to 4 times here (2, 4, 8, 16 s) before giving up to the scan's own
+// retries. `shouldStop` (Cancel) ends the wait early: GenreLookupStopped.
+async function getJson(
+  url: string,
+  wait: () => Promise<void>,
+  isAnswer: (data: any) => boolean,
+  shouldStop: () => boolean = () => false
+): Promise<any> {
   for (let attempt = 0; ; attempt++) {
+    if (shouldStop()) throw new GenreLookupStopped();
     await wait();
     let data: any;
+    let threw = false;
     try {
       data = await Spicetify.CosmosAsync.get(url, undefined, { "User-Agent": USER_AGENT, Accept: "application/json" });
     } catch (error: any) {
       data = error;
+      threw = true;
     }
-    if (isAnswer(data)) return data;
+    if (!threw && isAnswer(data)) return data;
     const code = Number(data?.code ?? data?.status);
     const busy = code === 503 || code === 429 || /\b(503|429)\b/.test(String(data?.message ?? data));
     if (busy && attempt < 4) {
-      await new Promise((resolve) => setTimeout(resolve, 2000 * 2 ** attempt));
+      if (!(await sleepUnlessStopped(2000 * 2 ** attempt, shouldStop))) throw new GenreLookupStopped();
       continue;
     }
     throw new GenreLookupError(`genre lookup failed (${code || String(data?.message ?? data).slice(0, 80)})`, busy);
   }
 }
 
+// Waits `ms` in short slices so Cancel is noticed within half a second.
+// false = stopped early.
+async function sleepUnlessStopped(ms: number, shouldStop: () => boolean): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (shouldStop()) return false;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(500, end - Date.now())));
+  }
+  return !shouldStop();
+}
+
 // Labels for one song (title + main artist), or null when MusicBrainz doesn't
 // know the song. Two requests: MusicBrainz search, then ListenBrainz labels.
-export const musicbrainzLookup: SongTagLookup = async (artist, title) => {
+export const musicbrainzLookup: SongTagLookup = (artist, title) => lookUpSong(artist, title, () => false);
+
+// The same lookup, giving up early (GenreLookupStopped) once shouldStop() is
+// true, so Cancel doesn't wait out the busy retries. Used by scans.
+export const musicbrainzLookupUntil =
+  (shouldStop: () => boolean): SongTagLookup =>
+  (artist, title) =>
+    lookUpSong(artist, title, shouldStop);
+
+async function lookUpSong(artist: string, title: string, shouldStop: () => boolean) {
   const search = await getJson(
     `${MUSICBRAINZ}/recording?fmt=json&limit=10&query=${encodeURIComponent(recordingQuery(artist, title))}`,
     waitForMusicBrainz,
-    (data) => Array.isArray(data?.recordings)
+    (data) => Array.isArray(data?.recordings),
+    shouldStop
   );
   const found = bestRecording(search, artist, title);
   if (!found) return null;
@@ -85,11 +123,12 @@ export const musicbrainzLookup: SongTagLookup = async (artist, title) => {
     `${LISTENBRAINZ}/metadata/recording/?recording_mbids=${found.id}&inc=tag`,
     waitForListenBrainz,
     // A known recording answers with its id as the key; an unknown one with {}.
-    (data) => data !== null && typeof data === "object" && !("code" in data) && !("error" in data)
+    (data) => isListenBrainzAnswer(data, found.id),
+    shouldStop
   );
   const tags = parseListenBrainzTags(labels, found.id);
   return { songTags: tags.song, artistTags: tags.artist };
-};
+}
 
 // An ARTIST's labels (New finds: one request per artist, not per song).
 // [] = MusicBrainz doesn't know the artist or has no labels for them.

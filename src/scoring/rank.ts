@@ -34,9 +34,13 @@ export interface SeedForRanking {
 // The "same song" key: core title + main artist, ignoring capitals.
 // "Snooze (Acoustic)" and "Snooze" by SZA share it, so a playlist doesn't
 // get the same song twice in different versions.
-export function songKey(song: { name: string; artists: string[] }): string {
+// No artist: the title alone would make every artist-less song with that
+// title "the same", so the song's own URI is the key instead (when known).
+export function songKey(song: { name: string; artists: string[]; uri?: string }): string {
   const title = removeVersionMarkers(removeFeatures(song.name)).toLowerCase();
-  return `${title}|${(song.artists[0] ?? "").toLowerCase()}`;
+  const artist = (song.artists[0] ?? "").trim().toLowerCase();
+  if (!artist && song.uri) return `${title}|uri:${song.uri}`;
+  return `${title}|${artist}`;
 }
 
 export function rankSongs(seed: SeedForRanking, songs: ScannedSong[]): Ranking {

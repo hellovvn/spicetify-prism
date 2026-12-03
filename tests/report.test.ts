@@ -3,6 +3,7 @@ import {
   buildReport,
   detailsFor,
   emptyForm,
+  errorLine,
   logContext,
   missingAnswer,
   osFrom,
@@ -74,12 +75,28 @@ describe("scrubText", () => {
     expect(scrubText('couldn\'t save "Night Drive"')).toBe("couldn't save …");
     expect(scrubText("x".repeat(500)).length).toBe(200);
   });
+
+  it("hides user ids, local files, bare ids and ids in other URLs", () => {
+    expect(scrubText("owner spotify:user:jane.doe_99-x failed")).toBe("owner spotify:user failed");
+    expect(scrubText("play spotify:local:Some+Artist:Album:Song+Name:215 failed")).toBe("play spotify:local failed");
+    expect(scrubText("id 4uLU6hMCjMI75M1A2tKUQC missing")).toBe("id [id] missing");
+    expect(scrubText("GET https://api.spotify.com/v1/tracks/4uLU6hMCjMI75M1A2tKUQC?x=1 429")).not.toContain("4uLU6h");
+    expect(scrubText("GET /v1/playlist/abc123/items 500")).toBe("GET /v1/playlist/[id]/items 500");
+    expect(scrubText("a normal error line")).toBe("a normal error line");
+  });
 });
 
 describe("log lines", () => {
   it("cuts the song name after ' for '", () => {
     expect(logContext("tags failed for Snooze · SZA")).toBe("tags failed for …");
     expect(logContext("adding songs failed")).toBe("adding songs failed");
+  });
+
+  it("cuts and scrubs the error's message too", () => {
+    expect(errorLine("tags failed", "no tags for Snooze · SZA")).toBe("tags failed: no tags for …");
+    expect(errorLine("add failed for Night Drive", "HTTP 500")).toBe("add failed for …");
+    expect(errorLine("add failed", 'playlist "Mine" spotify:track:abc')).toBe("add failed: playlist … spotify:track");
+    expect(errorLine("scan stopped")).toBe("scan stopped");
   });
 
   it("keeps the newest 5 and skips an immediate repeat", () => {

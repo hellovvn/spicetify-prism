@@ -20,6 +20,7 @@ export const MAX_RADIUS = 10;
 export const TRAIL_LIFE = 12000; // ms until a trail has faded away
 const MAX_SLIDING = 3; // calm: only a few drops run at the same time
 const TRAIL_TAPER = 70; // px: a trail's top fades in over this length
+const HIDDEN_POLL_MS = 500; // while the canvas is hidden (0x0), check this often
 
 export type Drop = { x: number; y: number; r: number; sprite: number; rot: number; moving: boolean; vy: number; born: number; life: number };
 
@@ -138,6 +139,9 @@ export function startRainGlass(canvas: HTMLCanvasElement): void {
     const nw = canvas.clientWidth;
     const nh = canvas.clientHeight;
     if (nw === w && nh === h) return;
+    // Hidden for now (e.g. display:none while the lyrics sit side by side):
+    // keep the drops as they are, frame() waits for the canvas to come back.
+    if (!nw || !nh) return;
     if (w && h) drops.forEach((d) => { d.x *= nw / w; d.y *= nh / h; });
     w = nw;
     h = nh;
@@ -293,8 +297,10 @@ export function startRainGlass(canvas: HTMLCanvasElement): void {
       return;
     }
     resize(now);
-    if (!w || !h) {
-      requestAnimationFrame(frame);
+    if (!canvas.clientWidth || !canvas.clientHeight) {
+      // Hidden (0x0): look again in a while instead of every frame (reading
+      // the size each frame makes the browser lay out the page).
+      setTimeout(() => requestAnimationFrame(frame), HIDDEN_POLL_MS);
       return;
     }
     if (still) {
