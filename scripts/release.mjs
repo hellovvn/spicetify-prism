@@ -32,6 +32,19 @@ fs.rmSync(zipFile, { force: true });
 fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(tmpDir, { recursive: true });
 
+// Ctrl+C (or a kill) during the build must also put the dev switch back: without a
+// handler Node exits at once and the finally below never runs.
+function restoreFlags() {
+  fs.writeFileSync(flagsFile, original);
+}
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    restoreFlags();
+    console.error(`release: stopped (${signal}); src/buildFlags.ts put back.`);
+    process.exit(130);
+  });
+}
+
 let result;
 try {
   fs.writeFileSync(flagsFile, original.replace("DEV_TOOLS = true", "DEV_TOOLS = false"));
@@ -42,7 +55,7 @@ try {
     env: { ...process.env, TMP: tmpDir, TEMP: tmpDir, TMPDIR: tmpDir },
   });
 } finally {
-  fs.writeFileSync(flagsFile, original); // always put the dev switch back
+  restoreFlags(); // always put the dev switch back
 }
 if (result.status !== 0) fail("the build failed (see above).");
 

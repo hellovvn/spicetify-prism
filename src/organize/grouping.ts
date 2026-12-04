@@ -138,17 +138,57 @@ function signalsOf(song: SongToGroup, rarity: Map<string, number>): Signals {
 
 const hasData = (s: Signals) => s.tags !== null || s.mood !== null || s.bpm !== null;
 
+// Squared length of a vector, worked out once per vector (vectors are never
+// changed after they're made). Speed: k-means compares every song with every
+// group centre each round, and centres hold many tags; re-adding a centre's
+// length for each song made Auto take seconds with a few thousand songs.
+const lengthCache = new WeakMap<Vector, number>();
+function squaredLength(vector: Vector): number {
+  let length = lengthCache.get(vector);
+  if (length === undefined) {
+    length = 0;
+    vector.forEach((value) => (length! += value * value));
+    lengthCache.set(vector, length);
+  }
+  return length;
+}
+
+// Where each key sits in a vector (also worked out once per vector).
+const placeCache = new WeakMap<Vector, Map<string, number>>();
+function placesOf(vector: Vector): Map<string, number> {
+  let places = placeCache.get(vector);
+  if (!places) {
+    places = new Map();
+    let i = 0;
+    vector.forEach((_, key) => places!.set(key, i++));
+    placeCache.set(vector, places);
+  }
+  return places;
+}
+
 // Cosine similarity: 1 = pointing the same way, 0 = nothing in common.
+// Speed: when `a` is smaller (a song's few tags against a group centre's
+// many), only its keys are looked up in `b`. The shared parts are still added
+// up in b's key order, exactly as when walking all of b, so the result is the
+// same to the last bit (groups never change because of rounding).
 function cosine(a: Vector, b: Vector): number {
+  const lengthA = squaredLength(a);
+  const lengthB = squaredLength(b);
+  if (!lengthA || !lengthB) return 0;
   let dot = 0;
-  let lengthB = 0;
-  b.forEach((value, key) => {
-    lengthB += value * value;
-    dot += value * (a.get(key) ?? 0);
-  });
-  let lengthA = 0;
-  a.forEach((value) => (lengthA += value * value));
-  return lengthA && lengthB ? dot / Math.sqrt(lengthA * lengthB) : 0;
+  if (a.size < b.size) {
+    const places = placesOf(b);
+    const shared: [number, number][] = [];
+    a.forEach((value, key) => {
+      const place = places.get(key);
+      if (place !== undefined) shared.push([place, b.get(key)! * value]);
+    });
+    shared.sort((x, y) => x[0] - y[0]);
+    for (const [, part] of shared) dot += part;
+  } else {
+    b.forEach((value, key) => (dot += value * (a.get(key) ?? 0)));
+  }
+  return dot / Math.sqrt(lengthA * lengthB);
 }
 
 // A group's "average song".
@@ -229,9 +269,19 @@ function crowdScores(pool: Signals[], focus: GroupFocus): Map<string, number> {
 // Plain "most different" picked lone outliers, so a group would grow around
 // 2 metal songs instead of a real cluster (seen in the developer's data).
 // Ties go by URI, so the result never depends on chance or song order.
-function startingCentres(songs: Signals[], k: number, focus: GroupFocus): Centre[] {
+// The sorted songs and their crowd scores don't depend on k, so Auto works
+// them out ONCE (crowdScores was most of Auto's time when redone per k).
+interface StartPool {
+  pool: Signals[]; // sorted by URI
+  crowd: Map<string, number>;
+}
+
+function startPool(songs: Signals[], focus: GroupFocus): StartPool {
   const pool = [...songs].sort((a, b) => a.uri.localeCompare(b.uri));
-  const crowd = crowdScores(pool, focus);
+  return { pool, crowd: crowdScores(pool, focus) };
+}
+
+function startingCentres({ pool, crowd }: StartPool, k: number, focus: GroupFocus): Centre[] {
   let first = pool[0];
   for (const s of pool) if (crowd.get(s.uri)! > crowd.get(first.uri)!) first = s;
   const centres: Centre[] = [centreOf([first])];
@@ -273,8 +323,9 @@ interface Clustering {
   centres: Centre[];
 }
 
-function kMeans(songs: Signals[], k: number, focus: GroupFocus): Clustering {
-  let centres = startingCentres(songs, k, focus);
+// `start` = startPool(songs, focus).
+function kMeans(songs: Signals[], k: number, focus: GroupFocus, start: StartPool): Clustering {
+  let centres = startingCentres(start, k, focus);
   let assignment = songs.map((s) => closestCentre(s, centres, focus));
   for (let round = 0; round < 30; round++) {
     // Recompute each group's centre from its members.
@@ -463,15 +514,16 @@ export function groupSongs(songs: SongToGroup[], settings: GroupingSettings): Gr
   let clustering: Clustering;
   if (settings.count === "auto") {
     const max = Math.min(AUTO_MAX, Math.floor(withData.length / 3));
+    const start = startPool(withData, focus);
     let best: { score: number; result: Clustering } | null = null;
     for (let k = AUTO_MIN; k <= Math.max(max, AUTO_MIN); k++) {
-      const result = kMeans(withData, Math.min(k, withData.length), focus);
+      const result = kMeans(withData, Math.min(k, withData.length), focus, start);
       const score = separation(result, withData, focus);
       if (!best || score > best.score + 1e-9) best = { score, result }; // ties keep fewer groups
     }
     clustering = best!.result;
   } else {
-    clustering = kMeans(withData, Math.max(1, Math.min(settings.count, withData.length)), focus);
+    clustering = kMeans(withData, Math.max(1, Math.min(settings.count, withData.length)), focus, startPool(withData, focus));
   }
 
   // Songs per group, best fit first.
@@ -504,11 +556,26 @@ export function groupSongs(songs: SongToGroup[], settings: GroupingSettings): Gr
     .sort((a, b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name));
 
   // Names must be different: add a number to repeats ("R&B · Love 2").
-  const seen = new Map<string, number>();
-  for (const group of groups) {
-    const n = (seen.get(group.name) ?? 0) + 1;
-    seen.set(group.name, n);
-    if (n > 1) group.name = `${group.name} ${n}`;
-  }
+  uniqueNames(groups.map((g) => g.name)).forEach((name, i) => (groups[i].name = name));
   return { focus, groups };
+}
+
+// Makes every name different (they become playlist names): the first of a
+// name keeps it, repeats get the lowest number no other group uses, so
+// "Love", "Love 2", "Love" -> "Love", "Love 2", "Love 3".
+export function uniqueNames(names: string[]): string[] {
+  const used = new Set(names);
+  const kept = new Set<string>();
+  return names.map((name) => {
+    if (!kept.has(name)) {
+      kept.add(name);
+      return name;
+    }
+    let n = 2;
+    while (used.has(`${name} ${n}`)) n++;
+    const numbered = `${name} ${n}`;
+    used.add(numbered);
+    kept.add(numbered);
+    return numbered;
+  });
 }

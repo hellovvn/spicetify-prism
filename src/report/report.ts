@@ -108,7 +108,9 @@ const MAX_ERROR_LENGTH = 200;
  * Makes one error line safe to post publicly:
  * - the given secrets become "[hidden]",
  * - api_key=... in URLs too,
- * - Spotify links/URIs become "spotify:<kind>" (no ids),
+ * - Spotify links/URIs become "spotify:<kind>" (no ids; user ids may hold . _ -, local
+ *   files carry artist/title in the URI), ids in other URLs ("/track/<id>") and bare
+ *   22-character Spotify ids become "[id]",
  * - text in quotes (often a song or playlist name) becomes "…".
  */
 export function scrubText(text: string, secrets: string[] = []): string {
@@ -116,8 +118,12 @@ export function scrubText(text: string, secrets: string[] = []): string {
   for (const s of secrets) if (s && s.length >= 8) out = out.split(s).join("[hidden]");
   out = out
     .replace(/api_key=[^&\s"']+/gi, "api_key=[hidden]")
-    .replace(/spotify:(track|playlist|album|artist|user|episode|show):[A-Za-z0-9]+/g, "spotify:$1")
     .replace(/https?:\/\/open\.spotify\.com\/(\w+)\/[A-Za-z0-9]+\S*/g, "spotify:$1")
+    .replace(/spotify:local:\S*/g, "spotify:local")
+    .replace(/spotify:user:[^\s"']+/g, "spotify:user")
+    .replace(/spotify:(track|playlist|album|artist|episode|show):[A-Za-z0-9]+/g, "spotify:$1")
+    .replace(/\/(tracks?|playlists?|albums?|artists?|episodes?|shows?|users?)\/[A-Za-z0-9._-]+/gi, "/$1/[id]")
+    .replace(/\b[A-Za-z0-9]{22}\b/g, "[id]")
     .replace(/"[^"]*"|“[^”]*”/g, "…")
     .replace(/\s+/g, " ")
     .trim();
@@ -127,6 +133,14 @@ export function scrubText(text: string, secrets: string[] = []): string {
 /** A log line's own text, cut after " for " (Prism's logs put the song's name there). */
 export function logContext(text: string): string {
   return text.replace(/ for [\s\S]*$/, " for …").trim();
+}
+
+/**
+ * The line the error log keeps: the log text plus the error's message, cut after " for "
+ * as ONE line (so a song name in the message is cut too) and scrubbed.
+ */
+export function errorLine(text: string, errorMessage?: string): string {
+  return scrubText(logContext(errorMessage ? `${text}: ${errorMessage}` : text));
 }
 
 /** Keeps the newest `max` lines (newest last), skipping a repeat of the line before. */

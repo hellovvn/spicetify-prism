@@ -8,6 +8,8 @@ import {
   PrismWriteError,
   assertCreatedThisSession,
   createPrismPlaylist,
+  finishPrismPlaylist,
+  HalfCreatedPlaylistError,
   resetSessionForTests,
   WriteGuardError,
   type WriteApi,
@@ -141,5 +143,31 @@ describe("addSongToPlaylist (Add with Prism)", () => {
     const api = fakeSpotify();
     vi.mocked(api.addToPlaylist).mockRejectedValueOnce(new Error("boom"));
     await expect(addSongToPlaylist(target, song(1), api)).rejects.toThrow(/didn't add/);
+  });
+});
+
+describe("finishing a half-made playlist (retry after adding failed)", () => {
+  test("the error carries the new playlist's URI", async () => {
+    const api = fakeSpotify();
+    vi.mocked(api.addToPlaylist).mockRejectedValueOnce(new Error("network"));
+    const error = await createPrismPlaylist("x", [song(1)], api).catch((e) => e);
+    expect(error).toBeInstanceOf(HalfCreatedPlaylistError);
+    expect(error).toBeInstanceOf(PrismWriteError);
+    expect(error.uri).toBe("spotify:playlist:NEW");
+  });
+
+  test("adds the missing songs to THAT playlist, with no second playlist", async () => {
+    const api = fakeSpotify();
+    vi.mocked(api.addToPlaylist).mockRejectedValueOnce(new Error("network"));
+    const { uri } = await createPrismPlaylist("x", [song(1), song(2)], api).catch((e) => e);
+    await finishPrismPlaylist(uri, [song(2)], api);
+    expect(api.createPlaylist).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.addToPlaylist).mock.calls.at(-1)).toEqual(["spotify:playlist:NEW", [song(2)]]);
+  });
+
+  test("still guarded: never adds to a playlist not created this session", async () => {
+    const api = fakeSpotify();
+    await expect(finishPrismPlaylist("spotify:playlist:SOMEONE", [song(1)], api)).rejects.toBeInstanceOf(WriteGuardError);
+    expect(api.addToPlaylist).not.toHaveBeenCalled();
   });
 });

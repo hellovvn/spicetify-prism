@@ -16,24 +16,33 @@ Last.fm's API went paid that day and Prism stopped using it. Old installs still 
 /lastfm-key once per start: the relay still counts them, then answers 410 Gone.
 
 - `src/report.ts`: checks the report and builds the issue (pure, tested in
-  `tests/relayReport.test.ts`). `@mentions` are defused so a report never notifies anyone.
+  `tests/relayReport.test.ts`). `@mentions` and `#123` issue references are defused so a
+  report never notifies anyone or links another issue.
 - `src/githubAuth.ts`: the App's sign-in (JWT from the .pem key, then an installation token).
 - `src/usage.ts`: the anonymous daily user count (pure, tested in `tests/relayUsage.test.ts`).
 - `src/features.ts`: the anonymous daily feature counts (POST /features; tested in
   `tests/relayFeatures.test.ts`). Only names from its fixed lists are accepted; one JSON record
   per day (`features:<day>`), people sharing counted once each via a 2-day IP hash (`fseen:`).
   Switched-off users send nothing, so `npm run users` estimates them as users minus sharing.
+- `src/limits.ts`: who a sender is for rate limits (IPv4 address or IPv6 /64), the hash pepper.
 - `src/worker.ts`: the HTTP endpoint, rate limits, GitHub calls.
 
-Limits: 3 reports per sender per hour, 50 per day in total, 20 KB per report.
-Senders' IPs are only kept as a hash, for one hour.
+Limits: 1 report per sender per minute (the `REPORT_BURST` Rate Limiting binding in
+`wrangler.toml`), 3 per sender per hour and 50 per day in total (KV counters), 20 KB per
+report. A sender = their IPv4 address or IPv6 /64 network. The KV counters are
+read-then-write, so parallel requests could slip past them; the binding counts atomically,
+so it stops such bursts. Without the binding only the KV counters apply. If KV fails (e.g.
+its daily write quota ran out) /report answers 503 instead of posting unchecked.
+Senders' IPs are only kept as a hash salted with the pepper (below) and the hour, for one hour.
+Feature counts (/features): only a sender's first send of the day is added, so repeats can't
+inflate them.
 
 **User count:** every Prism says `/hello` (old installs: `/lastfm-key`) once per Spotify start, so the relay counts
-the distinct callers per UTC day. The IP is never stored: it is hashed with the day and the
-secret `STATS_TOKEN`, and that hash expires after 2 days. Only one number per day is kept
+the distinct callers per UTC day. The IP is never stored: it is hashed with the day and a
+secret pepper (`USAGE_PEPPER`, or `STATS_TOKEN` when that isn't set), and that hash expires after 2 days. Only one number per day is kept
 (`users:<day>`). It's approximate: people sharing a network count once, someone whose IP
 changes counts twice, and two first calls at the same moment can count as one. Without
-`STATS_TOKEN` nothing is counted.
+`USAGE_PEPPER` or `STATS_TOKEN` nothing is counted.
 
 Easiest: keep the token in `%USERPROFILE%\.prism\stats-token` (outside the repo) and run
 `npm run users` (or `npm run users 90`) in the project folder. Or by hand in PowerShell
@@ -61,10 +70,17 @@ Cloudflare (run in this `relay` folder):
    it with `npx wrangler secret delete LASTFM_APP_KEY`.)
 5. Make a long random token for the user count (reading the count needs it; keep a copy in your
    password manager) and store it: `npx wrangler secret put STATS_TOKEN`
-6. Deploy: `npx wrangler deploy`. It prints the relay's address
+6. (Optional) A separate long random secret for hashing IPs, so the /usage password isn't also
+   the pepper: `npx wrangler secret put USAGE_PEPPER`. Unset = `STATS_TOKEN` is used. Setting
+   or changing it mid-day counts that day's users again (their hashes change).
+7. Deploy: `npx wrangler deploy`. It prints the relay's address
    (`https://prism-reports.<account>.workers.dev`), which Prism will call.
 
 ## Changing things later
+
+- **After pulling relay changes, redeploy** (`npx wrangler deploy`): e.g. the `REPORT_BURST`
+  Rate Limiting binding (added 2026-12-03) only works once deployed. Its `namespace_id`
+  ("1001") just has to be unique among the account's rate limiters.
 
 - **Switch to a private repo:** install the App on that repo too (GitHub, Settings,
   Applications, prism-reports, Configure), change `GITHUB_REPO`, `npx wrangler deploy`.

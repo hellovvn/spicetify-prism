@@ -19,11 +19,16 @@
 // The Spotify calls are passed in (WriteApi), so tests use a fake and never
 // touch a real account.
 
+import { getPlaylistName } from "./read";
+
 export interface WriteApi {
   createPlaylist: (name: string) => Promise<string | null>;
   addToPlaylist: (playlistUri: string, trackUris: string[]) => Promise<void>;
   // Merge only (see the top of this file). Optional, so fakes in older tests still fit.
   renamePlaylist?: (playlistUri: string, name: string) => Promise<void>;
+  // READ-ONLY: a playlist's name right now (Merge re-reads it just before the
+  // rename, in case it changed since it was picked). Optional, like the rename.
+  currentName?: (playlistUri: string) => Promise<string | null>;
 }
 
 // The real thing. Arguments copied from how Spotify's own app calls them
@@ -36,6 +41,7 @@ export function spotifyWriteApi(): WriteApi {
     // Spotify's own "Edit details" dialog uses this. Only the name is passed,
     // so the description and cover stay as they are.
     renamePlaylist: (playlistUri, name) => Spicetify.Platform.PlaylistAPI.updateDetails(playlistUri, { name }),
+    currentName: getPlaylistName,
   };
 }
 
@@ -46,6 +52,14 @@ const createdThisSession = new Set<string>();
 export class PrismWriteError extends Error {}
 // The guard refused a write. Should never happen; if it does, it's a bug.
 export class WriteGuardError extends PrismWriteError {}
+// The new playlist was created but adding its songs failed. `uri` = that
+// playlist, so a retry can finish it (finishPrismPlaylist) instead of making
+// a second one.
+export class HalfCreatedPlaylistError extends PrismWriteError {
+  constructor(message: string, public uri: string) {
+    super(message);
+  }
+}
 
 export function assertCreatedThisSession(playlistUri: string): void {
   if (!createdThisSession.has(playlistUri)) {
@@ -87,12 +101,33 @@ export async function createPrismPlaylist(
     if (error instanceof WriteGuardError) throw error;
     console.error("[Prism] adding songs failed", error);
     // Honest about the half-done state: the new playlist exists but may be incomplete.
-    throw new PrismWriteError(
+    throw new HalfCreatedPlaylistError(
       `The new playlist "${cleanName}" was created, but adding the songs failed. ` +
-        "It may be empty or incomplete; you can delete it from your library and try again."
+        "It may be empty or incomplete; you can delete it from your library and try again.",
+      playlistUri
     );
   }
   return playlistUri;
+}
+
+// A retry after HalfCreatedPlaylistError: adds the songs that are still
+// missing to THAT playlist, in order. Same guard as every add: only a playlist
+// created this session. The caller works out which songs are missing.
+export async function finishPrismPlaylist(
+  playlistUri: string,
+  trackUris: string[],
+  api: WriteApi = spotifyWriteApi()
+): Promise<void> {
+  const songs = [...new Set(trackUris)];
+  const notSongs = songs.filter((uri) => !uri.startsWith("spotify:track:"));
+  if (notSongs.length > 0) throw new PrismWriteError(`Only Spotify songs can be added (got ${notSongs[0]}).`);
+  try {
+    await addToNewPlaylist(playlistUri, songs, api);
+  } catch (error) {
+    if (error instanceof WriteGuardError) throw error;
+    console.error("[Prism] adding songs failed again", error);
+    throw new HalfCreatedPlaylistError("Adding the songs failed again. The playlist may be incomplete; try again in a moment.", playlistUri);
+  }
 }
 
 async function addToNewPlaylist(playlistUri: string, trackUris: string[], api: WriteApi): Promise<void> {
@@ -114,8 +149,9 @@ export function mergedName(name: string): string {
 
 export interface MergeSource {
   uri: string;
-  name: string; // its name now
-  canRename: boolean; // Spotify says the user may edit it (not followed, not Liked Songs)
+  name: string; // its name when picked (results are reported under it)
+  canRename: boolean; // the user owns it (not followed, not Liked Songs)
+  keepName?: string; // set = never renamed, with this reason (e.g. items left out of the merge)
 }
 
 export interface MergeResult {
@@ -146,8 +182,14 @@ export async function createMergedPlaylist(
       result.notRenamed.push({ name: source.name, reason: "you don't own it" });
       continue;
     }
-    const next = mergedName(source.name);
-    if (next === source.name) {
+    if (source.keepName) {
+      result.notRenamed.push({ name: source.name, reason: source.keepName });
+      continue;
+    }
+    // Its name NOW (it may have been renamed since it was picked).
+    const current = (await api.currentName?.(source.uri).catch(() => null)) ?? source.name;
+    const next = mergedName(current);
+    if (next === current) {
       result.notRenamed.push({ name: source.name, reason: "already tagged" });
       continue;
     }

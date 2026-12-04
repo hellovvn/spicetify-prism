@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "vitest";
 import fixture from "./fixtures/musicbrainz.json";
-import { artistQuery, bestArtistTags, bestRecording, normTitle, parseListenBrainzTags, pool, recordingQuery } from "../src/musicbrainz/match";
+import { artistQuery, bestArtistTags, bestRecording, isListenBrainzAnswer, normTitle, parseListenBrainzTags, pool, recordingQuery } from "../src/musicbrainz/match";
 import { cleanTags } from "../src/tags/cleanTags";
 
 describe("normTitle", () => {
@@ -83,5 +83,26 @@ describe("pool", () => {
       { name: "pop", count: 90 },
       { name: "rock", count: 10 },
     ]);
+  });
+});
+
+describe("isListenBrainzAnswer (errors must never become \"no genres\")", () => {
+  const id = "abc-123";
+  test("a known recording (keyed by its id) or an empty {} is an answer", () => {
+    expect(isListenBrainzAnswer({ [id]: { tag: {} } }, id)).toBe(true);
+    expect(isListenBrainzAnswer({}, id)).toBe(true);
+    expect(isListenBrainzAnswer({ "merged-id": { tag: {} } }, id)).toBe(true); // keyed by another id
+  });
+
+  test("errors are not answers", () => {
+    expect(isListenBrainzAnswer(new Error("offline"), id)).toBe(false); // what a thrown error looks like
+    expect(isListenBrainzAnswer({ status: 503, message: "busy" }, id)).toBe(false);
+    expect(isListenBrainzAnswer({ code: 429, error: "Too many requests" }, id)).toBe(false);
+    expect(isListenBrainzAnswer({ message: "Service unavailable" }, id)).toBe(false);
+    expect(isListenBrainzAnswer({ "other-id": null }, id)).toBe(false);
+    expect(isListenBrainzAnswer({ [id]: null }, id)).toBe(false);
+    expect(isListenBrainzAnswer(null, id)).toBe(false);
+    expect(isListenBrainzAnswer("503", id)).toBe(false);
+    expect(isListenBrainzAnswer([], id)).toBe(false);
   });
 });

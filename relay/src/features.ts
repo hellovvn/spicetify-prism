@@ -5,7 +5,8 @@
 // Privacy: only names from the fixed lists below and small numbers are accepted. No song,
 // playlist, artist, Spotify id, Last.fm key or install id is ever sent. The sender's IP is
 // only used, hashed with the day and a secret (like usage.ts), to count "people sharing today"
-// once each; that hash expires after 2 days. Switched off = Prism sends nothing at all, so
+// once each; that hash expires after 2 days. Only a sender's FIRST report of the day is
+// added (Prism sends once a day), so repeating POST /features can't inflate the totals. Switched off = Prism sends nothing at all, so
 // "people who switched it off" is estimated as daily users (usage.ts) minus people sharing.
 // A sender also counts as a daily user: Prism says hello only at Spotify start, but sends
 // these counts once a day (checked hourly), so someone who kept Spotify open past midnight
@@ -28,8 +29,9 @@ export const FEATURES = [
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
-/** On/Off settings, reported once per day as "this person has it on". */
-export const SETTINGS = ["lyrics_look", "side_panel", "own_lastfm_key", "uses_tones", "uses_playlist_themes"] as const;
+/** On/Off settings, reported once per day as "this person has it on".
+ * Names not listed (e.g. "own_lastfm_key" from installs before Last.fm was removed) are ignored. */
+export const SETTINGS = ["lyrics_look", "side_panel", "uses_tones", "uses_playlist_themes"] as const;
 export type Setting = (typeof SETTINGS)[number];
 
 /** Settings > Playlist theme ids (tests check this matches src/theme/playlistTheme.ts). */
@@ -94,7 +96,8 @@ function bump(map: Record<string, number>, key: string, by = 1) {
   map[key] = (map[key] ?? 0) + by;
 }
 
-/** Adds one report to today's record. Pure. `newSender` = first report from this person today. */
+/** Adds one report to today's record. Pure. `newSender` = first report from this person today.
+ * A repeat from the same sender changes nothing (Prism sends once a day; more is a bug or abuse). */
 export function addReport(day: FeatureDay, report: FeatureReport, newSender: boolean): FeatureDay {
   const next: FeatureDay = {
     sharing: day.sharing,
@@ -103,10 +106,9 @@ export function addReport(day: FeatureDay, report: FeatureReport, newSender: boo
     themes: { ...day.themes },
     versions: { ...day.versions },
   };
-  for (const [name, n] of Object.entries(report.counts)) bump(next.counts, name, n ?? 0);
-  // Settings, theme and version describe a PERSON, so only their first report of the day counts.
   if (newSender) {
     next.sharing += 1;
+    for (const [name, n] of Object.entries(report.counts)) bump(next.counts, name, n ?? 0);
     for (const s of report.settings) bump(next.settings, s);
     bump(next.themes, report.theme);
     bump(next.versions, report.version);
@@ -125,13 +127,11 @@ const SEEN_TTL_SECONDS = 2 * 86400;
 export async function recordFeatures(kv: UsageKV, report: FeatureReport, ip: string, now: Date, pepper: string): Promise<void> {
   const day = usageDay(now);
   const seenKey = `fseen:${day}:${await sha256Hex(`${pepper}|features|${day}|${ip}`)}`;
-  const newSender = !(await kv.get(seenKey));
-  if (newSender) {
-    await kv.put(seenKey, "1", { expirationTtl: SEEN_TTL_SECONDS });
-    await countUser(kv, ip, now, pepper); // no-op if their hello already counted them today
-  }
+  if (await kv.get(seenKey)) return; // already counted today: a repeat adds nothing
+  await kv.put(seenKey, "1", { expirationTtl: SEEN_TTL_SECONDS });
+  await countUser(kv, ip, now, pepper); // no-op if their hello already counted them today
   const key = `features:${day}`;
-  const updated = addReport(parseFeatureDay(await kv.get(key)), report, newSender);
+  const updated = addReport(parseFeatureDay(await kv.get(key)), report, true);
   await kv.put(key, JSON.stringify(updated));
 }
 

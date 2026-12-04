@@ -1,7 +1,7 @@
 // Unit tests for the pure parts of the Tone view (src/ui/toneView.ts). Run with: npm test
 
 import { describe, expect, test } from "vitest";
-import { playlistUriFromPath, ringSvg, stripStatus } from "../src/ui/toneView";
+import { onlyPrismChanges, playlistUriFromPath, ringSvg, stripStatus } from "../src/ui/toneView";
 
 describe("playlistUriFromPath", () => {
   test("a playlist page", () => {
@@ -50,5 +50,22 @@ describe("stripStatus", () => {
   });
   test("failed", () => {
     expect(stripStatus(true, { loading: null, failed: true })).toBe("Couldn't score the songs");
+  });
+});
+
+describe("onlyPrismChanges", () => {
+  // Stand-ins for DOM nodes: closest() answers whether the node is (inside) one of ours.
+  const node = (ours: boolean) => ({ closest: () => (ours ? {} : null) }) as unknown as Node;
+  const text = {} as Node; // text nodes have no closest()
+  const change = (target: Node, added: Node[] = [], removed: Node[] = []) =>
+    ({ target, addedNodes: added, removedNodes: removed }) as unknown as MutationRecord;
+
+  test("changes inside or of our own elements are ignored", () => {
+    expect(onlyPrismChanges([change(node(true))], ".x")).toBe(true);
+    expect(onlyPrismChanges([change(node(false), [node(true)], [node(true)])], ".x")).toBe(true);
+  });
+  test("any change of Spotify's counts", () => {
+    expect(onlyPrismChanges([change(node(true)), change(node(false), [node(false)])], ".x")).toBe(false);
+    expect(onlyPrismChanges([change(node(false), [node(true), text])], ".x")).toBe(false);
   });
 });

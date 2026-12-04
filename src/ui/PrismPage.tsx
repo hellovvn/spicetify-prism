@@ -281,9 +281,13 @@ export function PrismPage() {
         onCancel={goHome}
         onScanningChange={setScanning}
         onCreate={async (choice) => {
+          // The Prism this Create belongs to. While the songs were being added
+          // you may have started a NEW Grow (right-click a song): leave that one be.
+          const started = view;
           const playlistUri = await createFromPreview(choice);
           const count = choice.songs.length + seedTrackUris(choice.seed).length;
           Spicetify.showNotification(`Created "${choice.name.trim()}" with ${count} songs`);
+          if (viewRef.current !== started) return;
           goHome();
           // Open the new playlist (just navigation, like clicking it in the
           // sidebar), but only if you're still on Prism's page: never pull

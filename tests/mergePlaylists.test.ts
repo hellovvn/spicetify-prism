@@ -67,6 +67,13 @@ describe("flattenRootlist canRename", () => {
     ]);
     expect(flat.map((s) => s.canRename)).toEqual([true, false]);
   });
+
+  test("canEditMetadata alone never allows a rename (only your OWN playlists)", () => {
+    const flat = flattenRootlist([
+      { type: "playlist", uri: "spotify:playlist:collab", name: "Collab", totalLength: 3, isOwnedBySelf: false, canEditMetadata: true },
+    ]);
+    expect(flat[0].canRename).toBe(false);
+  });
 });
 
 describe("createMergedPlaylist", () => {
@@ -114,6 +121,31 @@ describe("createMergedPlaylist", () => {
     const result = await createMergedPlaylist("Mix", songs, sources.slice(0, 1), true, api);
     expect(result.uri).toBe("spotify:playlist:NEW");
     expect(result.notRenamed).toEqual([{ name: "Night Drive", reason: "Spotify refused the rename" }]);
+  });
+
+  test("the CURRENT name is tagged (re-read just before the rename)", async () => {
+    const api = { ...fakeSpotify(), currentName: vi.fn(async () => "Night Drive 2") };
+    const result = await createMergedPlaylist("Mix", songs, sources.slice(0, 1), true, api);
+    expect(vi.mocked(api.renamePlaylist!).mock.calls).toEqual([["spotify:playlist:A", "[merged] Night Drive 2"]]);
+    expect(result.renamed).toEqual(["Night Drive"]); // reported under the name the screen shows
+  });
+
+  test("tagged since it was picked = not tagged twice; a failed re-read uses the picked name", async () => {
+    const tagged = { ...fakeSpotify(), currentName: vi.fn(async () => "[merged] Night Drive") };
+    expect((await createMergedPlaylist("Mix", songs, sources.slice(0, 1), true, tagged)).notRenamed).toEqual([
+      { name: "Night Drive", reason: "already tagged" },
+    ]);
+    resetSessionForTests();
+    const failing = { ...fakeSpotify(), currentName: vi.fn(async () => Promise.reject(new Error("offline"))) };
+    await createMergedPlaylist("Mix", songs, sources.slice(0, 1), true, failing);
+    expect(vi.mocked(failing.renamePlaylist!).mock.calls).toEqual([["spotify:playlist:A", "[merged] Night Drive"]]);
+  });
+
+  test("keepName: that playlist is never renamed, with the reason", async () => {
+    const api = fakeSpotify();
+    const result = await createMergedPlaylist("Mix", songs, [{ ...sources[0], keepName: "2 items couldn't be merged" }], true, api);
+    expect(api.renamePlaylist).not.toHaveBeenCalled();
+    expect(result.notRenamed).toEqual([{ name: "Night Drive", reason: "2 items couldn't be merged" }]);
   });
 
   test("if creating fails, nothing is renamed", async () => {

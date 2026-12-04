@@ -18,18 +18,19 @@
 // (tests/toneRows.test.ts).
 
 import { loadTones, loadToneSongs, saveTone, TONES_CHANGED_EVENT } from "../flow";
-import { describeMatch, scoreAgainstTone, type PlaylistTone, type ToneMatch } from "../tone/tone";
+import { describeMatch, scoreAgainstTone, type PlaylistTone, type PlaylistTones, type ToneMatch } from "../tone/tone";
 import { LOG_PREFIX } from "../log";
 import { openTonePopup } from "./tonePopup";
 import { moodColour, tagColour } from "./tagLabels";
-import { playlistUriFromPath, ringSvg, stripStatus } from "./toneView";
+import { onlyPrismChanges, playlistUriFromPath, ringSvg, stripStatus, TONE_ELEMENTS, TONE_RING_CLASS, TONE_STRIP_ATTR } from "./toneView";
+import { THEME_ELEMENTS } from "./playlistTheme";
 import { PRISM_STAR_CSS, PRISM_STAR_HTML } from "./prismStar";
 import { setPrismTip } from "./prismTip";
 
 const STYLE_ID = "prism-tone-rows";
-const STRIP_ATTR = "data-prism-tone-strip";
+const STRIP_ATTR = TONE_STRIP_ATTR;
 const MAX_CHIPS = 4; // genres/moods shown in the strip; the rest as "+N"
-const RING_CLASS = "prism-tone-ring";
+const RING_CLASS = TONE_RING_CLASS;
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -132,6 +133,11 @@ export function startToneRows(): void {
 
   let scores: Scores | null = null;
   let scheduled = false;
+  let drawn = false; // a strip (and maybe rings) is on the page
+  // The saved tones, parsed once and again after each save (every save sends
+  // TONES_CHANGED_EVENT on the shared window, from either bundle).
+  let tones: PlaylistTones | null = null;
+  const savedTones = () => (tones ??= loadTones());
 
   const currentPlaylist = () => playlistUriFromPath(Spicetify.Platform.History.location?.pathname);
 
@@ -178,9 +184,13 @@ export function startToneRows(): void {
     if (mine.refreshing || mine.loading || Date.now() - mine.lastRefresh < REFRESH_GAP_MS) return;
     mine.refreshing = true;
     scoreAll(mine, uri, tone, () => {})
-      .catch((error) => console.warn(`${LOG_PREFIX} tone view: couldn't re-read the playlist`, error))
+      .then(
+        // Still missing after a good read: not the playlist's songs.
+        () => missing.filter((m) => !mine.byUri.has(m)).forEach((m) => mine.notInPlaylist.add(m)),
+        // A failed read marks nothing: tried again after REFRESH_GAP_MS.
+        (error) => console.warn(`${LOG_PREFIX} tone view: couldn't re-read the playlist`, error)
+      )
       .then(() => {
-        missing.filter((m) => !mine.byUri.has(m)).forEach((m) => mine.notInPlaylist.add(m));
         mine.refreshing = false;
         mine.lastRefresh = Date.now();
         schedule();
@@ -194,15 +204,18 @@ export function startToneRows(): void {
   const update = () => {
     scheduled = false;
     const uri = currentPlaylist();
-    const tone = uri ? loadTones()[uri] : undefined;
-    const bar = document.querySelector('.Root__main-view [data-testid="action-bar-row"]');
+    if (!uri && !drawn) return; // not a playlist page, nothing to take away
+    const tone = uri ? savedTones()[uri] : undefined;
+    const bar = uri && tone ? document.querySelector('.Root__main-view [data-testid="action-bar-row"]') : null;
     let strip = document.querySelector(`[${STRIP_ATTR}]`) as HTMLElement | null;
 
     if (!uri || !tone || !bar?.parentElement) {
       strip?.remove();
       clearRows();
+      drawn = false;
       return;
     }
+    drawn = true;
 
     // The strip, right under the action bar row.
     if (!strip || strip.previousElementSibling !== bar) {
@@ -263,12 +276,10 @@ export function startToneRows(): void {
   };
 
   const observer = new MutationObserver((mutations) => {
-    // Ignore our own changes (rings and the switch), or we'd loop.
-    const ours = mutations.every((m) => {
-      const target = m.target as Element;
-      return target.closest?.(`.${RING_CLASS}, [${STRIP_ATTR}]`) || [...m.addedNodes, ...m.removedNodes].every((n) => (n as Element).matches?.(`.${RING_CLASS}, [${STRIP_ATTR}]`));
-    });
-    if (!ours) schedule();
+    if (!drawn && !currentPlaylist()) return; // not a playlist page
+    // Ignore our own changes (rings and the switch, or we'd loop) and the
+    // playlist theme's (sky, colour rail, genre mix).
+    if (!onlyPrismChanges(mutations, `${TONE_ELEMENTS}, ${THEME_ELEMENTS}`)) schedule();
   });
   const watchMainView = () => {
     const main = document.querySelector(".Root__main-view");
@@ -281,7 +292,10 @@ export function startToneRows(): void {
   watchMainView();
   schedule();
   Spicetify.Platform.History.listen(() => schedule());
-  window.addEventListener(TONES_CHANGED_EVENT, () => schedule());
+  window.addEventListener(TONES_CHANGED_EVENT, () => {
+    tones = null;
+    schedule();
+  });
   window.setInterval(() => {
     watchMainView(); // Spotify may rebuild its main view
     schedule();

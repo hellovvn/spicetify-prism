@@ -15,11 +15,17 @@ import { buildIssue, parseReport } from "./report";
 import { importPrivateKey, makeAppJwt } from "./githubAuth";
 import { countUser, isUsageAuthorized, readUsage } from "./usage";
 import { parseFeatureReport, readFeatures, recordFeatures } from "./features";
+import { declaredTooLong, hashPepper, senderId } from "./limits";
 
 // Minimal type for the KV binding, so the project needs no Cloudflare type package.
 interface KV {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+}
+
+/** Cloudflare's Rate Limiting binding (wrangler.toml [[ratelimits]]). */
+interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 interface Env {
@@ -34,7 +40,11 @@ interface Env {
   GITHUB_PRIVATE_KEY: string;
   /** Secret for GET /usage (Authorization: Bearer <token>). Unset = /usage answers 404. */
   STATS_TOKEN?: string;
+  /** Secret mixed into IP hashes. Unset = STATS_TOKEN is used instead (see limits.ts). */
+  USAGE_PEPPER?: string;
   LIMITS: KV;
+  /** Burst guard for /report: 1 per sender per minute. Missing = only the KV counters. */
+  REPORT_BURST?: RateLimiter;
 }
 
 /** The part of Cloudflare's ExecutionContext the relay uses. */
@@ -43,6 +53,7 @@ interface Ctx {
 }
 
 const MAX_BODY_BYTES = 20_000;
+const MAX_FEATURES_BYTES = 2_000;
 const PER_SENDER_PER_HOUR = 3;
 const ALL_SENDERS_PER_DAY = 50;
 const USER_AGENT = "prism-reports-relay";
@@ -57,8 +68,8 @@ export default {
     if (url.pathname === "/hello" || url.pathname === "/lastfm-key") {
       if (request.method !== "GET") return reply(405, { ok: false, error: "Use GET." }, cors);
       // Anonymous daily count (src/usage.ts), finished after the reply so it never slows Prism.
-      // The pepper must stay secret, so it is STATS_TOKEN; without it nothing is counted.
-      const pepper = (env.STATS_TOKEN ?? "").trim();
+      // The pepper must stay secret (USAGE_PEPPER, else STATS_TOKEN); without it nothing is counted.
+      const pepper = hashPepper(env);
       if (pepper && ctx) {
         const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
         ctx.waitUntil(
@@ -86,10 +97,13 @@ export default {
     }
     if (url.pathname === "/features") {
       if (request.method !== "POST") return reply(405, { ok: false, error: "Use POST." }, cors);
-      const pepper = (env.STATS_TOKEN ?? "").trim();
+      const pepper = hashPepper(env);
       if (!pepper) return new Response(null, { status: 204, headers: cors }); // counting not set up: accept and drop
+      if (declaredTooLong(request.headers.get("Content-Length"), MAX_FEATURES_BYTES)) {
+        return reply(413, { ok: false, error: "Too long." }, cors);
+      }
       const text = await request.text();
-      if (text.length > 2_000) return reply(413, { ok: false, error: "Too long." }, cors);
+      if (text.length > MAX_FEATURES_BYTES) return reply(413, { ok: false, error: "Too long." }, cors);
       let raw: unknown;
       try {
         raw = JSON.parse(text);
@@ -113,6 +127,9 @@ export default {
       return reply(503, { ok: false, error: "Reporting is turned off right now." }, cors);
     }
 
+    if (declaredTooLong(request.headers.get("Content-Length"), MAX_BODY_BYTES)) {
+      return reply(413, { ok: false, error: "The report is too long." }, cors);
+    }
     const text = await request.text();
     if (text.length > MAX_BODY_BYTES) return reply(413, { ok: false, error: "The report is too long." }, cors);
 
@@ -125,7 +142,15 @@ export default {
     const parsed = parseReport(raw);
     if (!parsed.ok) return reply(400, { ok: false, error: parsed.error }, cors);
 
-    const limited = await checkRateLimits(request, env);
+    let limited: string | null;
+    try {
+      limited = await checkRateLimits(request, env);
+    } catch (e) {
+      // KV failed (e.g. the daily write quota ran out). Fail CLOSED: without the counters
+      // nothing stops a flood of public issues, so say "later" instead of posting.
+      console.log("rate limit check failed:", e instanceof Error ? e.message : String(e));
+      return reply(503, { ok: false, error: "Prism's report service is busy. Please try again later." }, cors);
+    }
     if (limited) return reply(429, { ok: false, error: limited }, cors);
 
     try {
@@ -138,16 +163,29 @@ export default {
   },
 };
 
-// ---- Rate limits (KV counters; KV is eventually consistent, so these are approximate) ----
+// ---- Rate limits ----
+// 1. REPORT_BURST (Cloudflare's Rate Limiting binding): 1 per sender per minute. It counts
+//    atomically, so parallel requests can't all slip through like they can with KV.
+// 2. KV counters for the long windows (3 per sender per hour, 50 per day in total). KV is
+//    read-then-write and eventually consistent, so these are approximate.
+// The burst guard runs first, so a request it rejects never uses up the day's counter.
 
 async function checkRateLimits(request: Request, env: Env): Promise<string | null> {
   const now = new Date();
   const hour = now.toISOString().slice(0, 13); // "2026-11-25T14"
   const day = now.toISOString().slice(0, 10);
 
-  // The sender's IP is only kept as a hash, and only for an hour.
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-  const sender = await sha256Hex(ip);
+  // A sender = their IPv4 address or IPv6 /64 network (limits.ts).
+  const ip = senderId(request.headers.get("CF-Connecting-IP") ?? "unknown");
+
+  if (env.REPORT_BURST) {
+    const { success } = await env.REPORT_BURST.limit({ key: ip });
+    if (!success) return "Please wait a minute before sending another report.";
+  }
+
+  // The sender's IP is only kept as a hash salted with a secret and the hour, for an hour.
+  // No secret set = still salted with the hour, so the hash never matches a plain IP hash.
+  const sender = await sha256Hex(`${hashPepper(env)}|report|${hour}|${ip}`);
 
   const senderKey = `sender:${sender}:${hour}`;
   const dayKey = `day:${day}`;
@@ -199,8 +237,10 @@ async function createIssue(
     });
 
   let res = await post(issue);
-  // If GitHub refuses the labels, still post the report (the title says Bug/Idea anyway).
-  if (res.status === 422 || res.status === 403) {
+  // If GitHub refuses the labels (422 Validation failed), still post the report (the title
+  // says Bug/Idea anyway). Not on other errors: a 403 is usually a rate limit, and posting
+  // again would only add to it.
+  if (res.status === 422) {
     console.log("Issue with labels refused:", res.status, await res.text());
     res = await post({ title: issue.title, body: issue.body });
   }

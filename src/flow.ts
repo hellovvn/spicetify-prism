@@ -5,12 +5,20 @@
 // its own page. READ-ONLY except createFromPreview, which writes ONLY through
 // src/spotify/write.ts.
 
-import { getPlaylistCover, getPlaylistName, getSources, getSourceTracks, getTrackInfo } from "./spotify/read";
+import { getPlaylistCover, getPlaylistName, getSources, getSourceTracks, getTrackInfo, isInRootlist } from "./spotify/read";
 import { artistOverview, mainArtistUri } from "./spotify/artists";
-import { isGenreLookupBusy, musicbrainzArtistTags, musicbrainzLookup } from "./musicbrainz/client";
+import { isGenreLookupBusy, musicbrainzArtistTags, musicbrainzLookup, musicbrainzLookupUntil } from "./musicbrainz/client";
 import { candidatesFrom, mergeSimilar, pickCandidates, RELATED_ARTISTS, relatedCloseness, type ArtistSongs, type SimilarSong } from "./discover/discover";
 import { tagMatch } from "./scoring/score";
-import { addSongToPlaylist, createMergedPlaylist, createPrismPlaylist, PrismWriteError, type MergeResult } from "./spotify/write";
+import {
+  addSongToPlaylist,
+  createMergedPlaylist,
+  createPrismPlaylist,
+  finishPrismPlaylist,
+  HalfCreatedPlaylistError,
+  PrismWriteError,
+  type MergeResult,
+} from "./spotify/write";
 import { hasSong, rankPlaylists, type CandidatePlaylist, type FitSong, type PlaylistFit } from "./addto/fitPlaylists";
 import type { TrackInfo } from "./spotify/read";
 import { LOG_PREFIX } from "./log";
@@ -70,6 +78,34 @@ import { blendMood, blendTags, typicalSongs } from "./scoring/playlistSeed";
 // Lyrics come from Spotify: separate, gentle limit.
 // Spotify still limits bursts, see pausingLyricsMood in src/spotify/lyrics.ts.
 const LYRICS_REQUESTS_PER_SECOND = 5;
+
+// ONE lyrics limiter + 429 pause for the whole window, shared by every scan.
+// Per scan, parallel scans (page, side panel, Tone view) each sent 5 a second
+// and each kept asking after Spotify's 429. Like the genre limiters
+// (src/musicbrainz/client.ts) it lives on globalThis, because the page and the
+// always-on script are separate bundles and both run scans.
+const lyricsShared = ((globalThis as any).__prismLyricsLimiter ??= {
+  wait: createRateLimiter(LYRICS_REQUESTS_PER_SECOND),
+  mood: pausingLyricsMood(Date.now),
+}) as { wait: () => Promise<void>; mood: (uri: string) => Promise<MoodProfile | null> };
+
+// Saving the caches. Every scan holds its own copy, so a plain save would wipe
+// what another scan saved meanwhile: re-read the stored text, merge this copy
+// in (newer entry wins, TagCache.absorb), save, and let this copy see the
+// others' finds too.
+function saveTagCache(cache: TagCache): void {
+  const stored = new TagCache(loadTagCacheText());
+  stored.absorb(cache);
+  cache.absorb(stored);
+  saveTagCacheText(stored.toJSON(Date.now()));
+}
+
+function saveMoodCache(cache: MoodCache): void {
+  const stored = new MoodCache(loadMoodCacheText());
+  stored.absorb(cache);
+  cache.absorb(stored);
+  saveMoodCacheText(stored.toJSON(Date.now()));
+}
 
 
 
@@ -132,7 +168,7 @@ async function seedTags(track: TrackInfo): Promise<{ tags: SourcedTag[]; matched
   if (cached) return cached;
   const result = await getSongTags(track, musicbrainzLookup);
   cache.set(track.uri, { tags: result.tags, matchedTitle: result.matchedTitle }, Date.now());
-  saveTagCacheText(cache.toJSON(Date.now()));
+  saveTagCache(cache);
   return result;
 }
 
@@ -146,7 +182,7 @@ async function seedMood(uri: string): Promise<MoodProfile | null> {
   try {
     const mood = await getLyricsMood(uri);
     cache.set(uri, mood, Date.now());
-    saveMoodCacheText(cache.toJSON(Date.now()));
+    saveMoodCache(cache);
     return mood;
   } catch (error) {
     console.warn(`${LOG_PREFIX} lyrics mood failed`, error);
@@ -171,35 +207,34 @@ export async function runScan(
 
 // Tags, BPM/key and lyrics mood for these songs (cached songs need no
 // genre lookup). Shared by every scan: Grow, Remix and playlist tones.
+// `caches`: pass your own to read the scan's finds while it runs (side panel).
 async function scanTracks(
   tracks: ScanTrack[],
   onProgress: (progress: ScanProgress) => void,
-  shouldStop: () => boolean
+  shouldStop: () => boolean,
+  caches: { tags: TagCache; moods: MoodCache } = { tags: new TagCache(loadTagCacheText()), moods: new MoodCache(loadMoodCacheText()) }
 ) {
   onProgress({ done: 0, total: tracks.length, fromCache: 0, failed: 0 });
 
-  const cache = new TagCache(loadTagCacheText());
-  const moodCache = new MoodCache(loadMoodCacheText());
-  const waitForLyrics = createRateLimiter(LYRICS_REQUESTS_PER_SECOND);
-  const lyricsMood = pausingLyricsMood(Date.now);
+  const { tags: cache, moods: moodCache } = caches;
   const started = Date.now();
   const result = await scanSongs(
     tracks,
     {
       getAudio: getAudioAttributes,
-      getTags: (song) => getSongTags(song, musicbrainzLookup),
+      getTags: (song, stop) => getSongTags(song, musicbrainzLookupUntil(stop)),
       cache,
-      saveCache: () => saveTagCacheText(cache.toJSON(Date.now())),
+      saveCache: () => saveTagCache(cache),
       clock: realClock,
       isFatal: () => false,
       isRateLimit: isGenreLookupBusy,
       mood: {
         get: async (uri) => {
-          await waitForLyrics();
-          return lyricsMood(uri);
+          await lyricsShared.wait();
+          return lyricsShared.mood(uri);
         },
         cache: moodCache,
-        save: () => saveMoodCacheText(moodCache.toJSON(Date.now())),
+        save: () => saveMoodCache(moodCache),
       },
     },
     onProgress,
@@ -222,7 +257,8 @@ export async function loadToneSongs(
   onProgress: (progress: ScanProgress) => void = () => {},
   shouldStop: () => boolean = () => false
 ): Promise<ScannedSong[]> {
-  const tracks = await getSourceTracks(uri);
+  // The same song twice in a playlist is scanned (and scored) once.
+  const { tracks } = mergeTracks([await getSourceTracks(uri)]);
   return (await scanTracks(tracks, onProgress, shouldStop)).songs;
 }
 
@@ -395,7 +431,16 @@ function libraryIndex(): Promise<{ uris: Set<string>; keys: Set<string> }> {
   if (libraryCache && Date.now() - libraryCache.at < EXTRAS_FRESH_MS) return libraryCache.index;
   const index = (async () => {
     const sources = await getSources();
-    const lists = await Promise.all(sources.map((source) => getSourceTracks(source.uri).catch(() => [])));
+    // A playlist that can't be read is skipped (its songs may then show up as
+    // New finds), but said in the console instead of silently.
+    const lists = await Promise.all(
+      sources.map((source) =>
+        getSourceTracks(source.uri).catch((error) => {
+          console.warn(`${LOG_PREFIX} new finds: couldn't read one of your playlists; its songs aren't excluded`, error);
+          return [] as ScanTrack[];
+        })
+      )
+    );
     const uris = new Set<string>();
     const keys = new Set<string>();
     for (const track of ([] as ScanTrack[]).concat(...lists)) {
@@ -413,6 +458,12 @@ function libraryIndex(): Promise<{ uris: Set<string>; keys: Set<string> }> {
 // own order), then the picks SHUFFLED, with any
 // new finds spread through it (playlistOrder).
 // All writing happens in src/spotify/write.ts. Returns the new playlist's URI.
+//
+// If adding the songs failed after the playlist was made, that half-made
+// playlist is remembered (same name + seed), and the next Create only adds
+// the songs it's missing, instead of making a second playlist.
+const halfMadePlaylists = new Map<string, string>(); // `${name}|${seedId}` -> playlist URI
+
 export async function createFromPreview(choice: {
   name: string;
   seed: SeedData;
@@ -426,13 +477,40 @@ export async function createFromPreview(choice: {
     `${LOG_PREFIX} creating "${name}" with ${trackUris.length} songs ` +
       `(tags: ${kept.map((tag) => tag.name).join(", ")}; from: ${sources.map((s) => s.name).join(", ")})`
   );
-  const playlistUri = await createPrismPlaylist(name, trackUris);
+  const retryKey = `${name.trim()}|${seedId(seed)}`;
+  const playlistUri = await createOrFinish(retryKey, name, trackUris);
   console.log(`${LOG_PREFIX} created ${playlistUri}`);
   countFeature("grow");
   if (songs.some((song) => song.newFind)) countFeature("grow_new_finds");
   rememberPlaylist(playlistUri, choice);
   giveGrowTone(playlistUri, choice);
   return playlistUri;
+}
+
+// Creates the playlist, or finishes the half-made one from a failed try
+// (if it's still in the library). Writes only through write.ts, whose guard
+// allows adds to playlists made this session only.
+async function createOrFinish(retryKey: string, name: string, trackUris: string[]): Promise<string> {
+  const unfinished = halfMadePlaylists.get(retryKey);
+  try {
+    if (unfinished && (await isInRootlist(unfinished).catch(() => false))) {
+      const there = new Set((await getSourceTracks(unfinished)).map((track) => track.uri));
+      console.log(`${LOG_PREFIX} finishing the half-made ${unfinished}`);
+      await finishPrismPlaylist(unfinished, trackUris.filter((uri) => !there.has(uri)));
+      halfMadePlaylists.delete(retryKey);
+      return unfinished;
+    }
+    const uri = await createPrismPlaylist(name, trackUris);
+    halfMadePlaylists.delete(retryKey);
+    return uri;
+  } catch (error) {
+    if (!(error instanceof HalfCreatedPlaylistError)) throw error;
+    halfMadePlaylists.set(retryKey, error.uri);
+    throw new HalfCreatedPlaylistError(
+      `The new playlist "${name.trim()}" was created, but adding the songs failed. Create again (same name) to finish it.`,
+      error.uri
+    );
+  }
 }
 
 // A grown playlist starts with a tone made from the choices behind it (kept
@@ -507,13 +585,21 @@ export async function mergePlaylists(choice: {
   tracks: ScanTrack[];
   sources: SourceOption[];
   renameSources: boolean;
+  // Playlists that keep their name whatever the switch says, with the reason
+  // (e.g. local files or episodes that couldn't go into the merge).
+  keepNames?: { uri: string; reason: string }[];
 }): Promise<MergeResult> {
-  const { name, tracks, sources, renameSources } = choice;
+  const { name, tracks, sources, renameSources, keepNames = [] } = choice;
   console.log(`${LOG_PREFIX} merge: creating "${name}" with ${tracks.length} songs from ${sources.length} playlists (rename: ${renameSources})`);
   const result = await createMergedPlaylist(
     name,
     tracks.map((t) => t.uri),
-    sources.map((s) => ({ uri: s.uri, name: s.name, canRename: s.canRename === true })),
+    sources.map((s) => ({
+      uri: s.uri,
+      name: s.name,
+      canRename: s.canRename === true,
+      keepName: keepNames.find((k) => k.uri === s.uri)?.reason,
+    })),
     renameSources
   );
   countFeature("merge");
@@ -572,10 +658,12 @@ export async function loadPanelEstimate(
   const [name, tracks] = await Promise.all([getPlaylistName(uri).catch(() => null), getSourceTracks(uri)]);
   if (shouldStop()) return;
   const audio = await getAudioAttributes(tracks.map((track) => track.uri)).catch(() => new Map<string, never>());
+  // Parsed ONCE; the scan below fills these same copies as it goes (and takes
+  // in other scans' finds when it saves), so a rebuild reads no storage.
+  const caches = { tags: new TagCache(loadTagCacheText()), moods: new MoodCache(loadMoodCacheText()) };
   const build = () => {
     const now = Date.now();
-    const tagCache = new TagCache(loadTagCacheText());
-    const moodCache = new MoodCache(loadMoodCacheText());
+    const { tags: tagCache, moods: moodCache } = caches;
     return {
       record: estimateRecord({
         uri,
@@ -591,7 +679,8 @@ export async function loadPanelEstimate(
       }),
       // Songs with no cached tags, or whose lyrics mood was never looked up
       // (undefined; null = looked up, no mood).
-      missing: tracks.filter((track) => !tagCache.get(track.uri, now) || moodCache.get(track.uri, now) === undefined),
+      // (Each song once, even if the playlist has it twice.)
+      missing: mergeTracks([tracks.filter((track) => !tagCache.get(track.uri, now) || moodCache.get(track.uri, now) === undefined)]).tracks,
     };
   };
   let { record, missing } = build();
@@ -604,12 +693,13 @@ export async function loadPanelEstimate(
     (progress) => {
       if (shouldStop()) return;
       if (Date.now() - rebuiltAt > PANEL_REBUILD_MS) {
-        record = build().record; // the scan saves the caches every few songs
+        record = build().record; // the scan fills `caches` as it goes
         rebuiltAt = Date.now();
       }
       onUpdate({ record, scanning: progress });
     },
-    shouldStop
+    shouldStop,
+    caches
   );
   if (shouldStop()) return;
   onUpdate({ record: build().record, scanning: null });
@@ -662,8 +752,18 @@ let library: { at: number; playlists: Promise<CandidatePlaylist[]> } | null = nu
 function loadAddableLibrary(): Promise<CandidatePlaylist[]> {
   if (library && Date.now() - library.at < LIBRARY_FRESH_MS) return library.playlists;
   const playlists = (async () => {
-    const sources = (await getSources()).filter((s) => s.canAdd && s.uri.startsWith("spotify:playlist:"));
-    const lists = await Promise.all(sources.map((s) => getSourceTracks(s.uri)));
+    const addable = (await getSources()).filter((s) => s.canAdd && s.uri.startsWith("spotify:playlist:"));
+    // One playlist that can't be read is left out, not the whole list.
+    const read = await Promise.all(
+      addable.map((s) =>
+        getSourceTracks(s.uri).catch((error) => {
+          console.warn(`${LOG_PREFIX} add with Prism: couldn't read one playlist; it's left out`, error);
+          return null;
+        })
+      )
+    );
+    const sources = addable.filter((_, i) => read[i] !== null);
+    const lists = read.filter((list): list is ScanTrack[] => list !== null);
     const allUris = [...new Set(([] as ScanTrack[]).concat(...lists).map((t) => t.uri))];
     const audio = await getAudioAttributes(allUris).catch(() => new Map());
     const now = Date.now();

@@ -93,8 +93,33 @@ describe("scanSongs", () => {
     let calls = 0;
     const { deps, slept } = fakeDeps(() => (++calls <= 2 ? new FakeError(29, "slow down") : songTags("pop")));
     const { songs } = await scanSongs([track("a")], deps);
-    expect(slept).toEqual([10_000, 20_000]);
+    // Slept in short slices (so Cancel is noticed), 10 s + 20 s in all.
+    expect(slept.every((ms) => ms <= 500)).toBe(true);
+    expect(slept.reduce((sum, ms) => sum + ms, 0)).toBe(30_000);
     expect(songs[0].tagStatus).toBe("song");
+  });
+
+  test("Cancel during a rate-limit wait stops at once: no long sleep, no retry", async () => {
+    let stopped = false;
+    const { deps, slept } = fakeDeps(() => {
+      stopped = true; // the user clicks Cancel while this lookup is busy
+      return new FakeError(29, "slow down");
+    });
+    const { songs, cancelled } = await scanSongs([track("a"), track("b")], deps, undefined, () => stopped, { concurrency: 1 });
+    expect(deps.getTags).toHaveBeenCalledTimes(1);
+    expect(slept).toEqual([]);
+    expect(songs).toEqual([]);
+    expect(cancelled).toBe(true);
+  });
+
+  test("the lookup is told when to give up (Cancel)", async () => {
+    let stopped = false;
+    const { deps } = fakeDeps(() => songTags("pop"));
+    await scanSongs([track("a")], deps, undefined, () => stopped);
+    const stopCheck = (deps.getTags as any).mock.calls[0][1] as () => boolean;
+    expect(stopCheck()).toBe(false);
+    stopped = true;
+    expect(stopCheck()).toBe(true);
   });
 
   test("gives up on a song after too many rate limits, but keeps scanning the others", async () => {

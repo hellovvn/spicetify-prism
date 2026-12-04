@@ -17,4 +17,7 @@
 
 If you leave **Rename the originals** on, your own originals get "[merged] " in front of their
 name, so you can tell them apart. Their songs, order, cover and description stay as they are.
-Playlists you follow and Liked Songs are never renamed.
+Playlists you follow, collaborative playlists you don't own and Liked Songs are never renamed.
+
+Local files and podcast episodes can't go into a merged playlist. Prism says how many were left
+out, and a playlist that has any keeps its name, so you don't mistake it for a finished merge.

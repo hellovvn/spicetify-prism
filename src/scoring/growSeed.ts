@@ -8,7 +8,7 @@ import type { MoodProfile } from "../mood/lyricsMood";
 import type { SourcedTag } from "../tags/combineTags";
 import type { ScannedSong } from "../scan/scan";
 import { scoreSong, type MatchDetails, type Scorable } from "./score";
-import { scoreAgainstPlaylist, type BlendTag } from "./playlistSeed";
+import { playlistScorer, type BlendTag } from "./playlistSeed";
 import { songKey } from "./rank";
 
 export interface SongSeedData {
@@ -30,10 +30,11 @@ export interface PlaylistSeedData {
 
 export type SeedData = SongSeedData | PlaylistSeedData;
 
-// How every candidate is scored against this seed (kept = chips left on).
+// How every candidate is scored against this seed (kept = chips left on;
+// for a playlist seed they also decide which seed songs count as closest).
 export function growScorer(seed: SeedData, kept: SourcedTag[]): (song: Scorable) => MatchDetails {
   if (seed.kind === "song") return (song) => scoreSong({ tags: kept, audio: seed.audio, mood: seed.mood }, song);
-  return (song) => scoreAgainstPlaylist({ tags: kept, songs: seed.songs }, song);
+  return playlistScorer({ tags: kept, songs: seed.songs });
 }
 
 // The seed's own songs: first in the new playlist, never offered as matches.

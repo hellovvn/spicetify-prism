@@ -27,6 +27,7 @@ import {
   mainMoods,
   summarize,
   titleCase,
+  uniqueNames,
   type GroupFocus,
   type SongGroup,
   type SongToGroup,
@@ -214,11 +215,7 @@ export function sortIntoGroups(songs: SongToGroup[], custom: CustomGroup[], sett
   unmatched.forEach((song, j) => ordered[closest[j]].push(song));
 
   // Names must be different (they become playlist names): "Love 2".
-  const seen = new Map<string, number>();
-  const groups = custom.map((g, i) => {
-    const n = (seen.get(g.name) ?? 0) + 1;
-    seen.set(g.name, n);
-    return { name: n > 1 ? `${g.name} ${n}` : g.name, songs: ordered[i].map((s) => s.uri), summary: summarize(ordered[i]) };
-  });
+  const names = uniqueNames(custom.map((g) => g.name));
+  const groups = custom.map((g, i) => ({ name: names[i], songs: ordered[i].map((s) => s.uri), summary: summarize(ordered[i]) }));
   return { groups, placedByMoodTempo: unmatched.map((s) => s.uri) };
 }

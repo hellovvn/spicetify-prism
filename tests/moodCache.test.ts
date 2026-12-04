@@ -34,3 +34,18 @@ describe("MoodCache", () => {
     expect(new MoodCache(old).get("a", 0)).toBeUndefined();
   });
 });
+
+describe("MoodCache.absorb (two scans saving at once)", () => {
+  test("keeps both copies' songs; the newer entry wins", () => {
+    const stored = new MoodCache();
+    stored.set("theirs", null, 10);
+    stored.set("both", null, 20);
+    const mine = new MoodCache();
+    mine.set("mine", null, 10);
+    mine.set("both", { happy: 1 } as any, 30);
+    stored.absorb(mine);
+    expect(stored.get("theirs", 30)).toBeNull();
+    expect(stored.get("mine", 30)).toBeNull();
+    expect(stored.get("both", 30)).toEqual({ happy: 1 });
+  });
+});
