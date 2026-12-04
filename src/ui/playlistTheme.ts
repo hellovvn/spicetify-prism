@@ -190,6 +190,23 @@ ${RING_ANGLE_PROPERTY}
 /* An artist's Discography page: each release's header block is painted
    #121212 (--background-base) over the sky. */
 [${PAGE_ATTR}="sky"] .artist-artistDiscography-headerContainer { background: transparent !important; }
+/* An album page's "N more releases" button (under the copyright lines) is a
+   grey #282828 box with a generated class: found by structure (release date
+   p + copyright div beside it) and given the glass button look. */
+[${PAGE_ATTR}="sky"] div:has(> div > p[data-encore-id="text"] + div > p[dir="auto"]) > button[type="button"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+  backdrop-filter: blur(10px);
+  color: #ece6ff !important;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+[${PAGE_ATTR}="sky"] div:has(> div > p[data-encore-id="text"] + div > p[dir="auto"]) > button[type="button"]:hover,
+[${PAGE_ATTR}="sky"] div:has(> div > p[data-encore-id="text"] + div > p[dir="auto"]) > button[type="button"]:focus-visible {
+  border-color: rgba(205, 184, 255, 0.75) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 12px rgba(205, 184, 255, 0.4) !important;
+}
 [${PAGE_ATTR}="profile"] .main-entityHeader-imageContainer {
   position: relative;
   isolation: isolate;
