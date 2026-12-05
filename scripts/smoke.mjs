@@ -439,11 +439,12 @@ try {
         input.dispatchEvent(new Event("input", { bubbles: true }));
       })()`);
       await sleep(200);
-      check("label says how many shown", (await cdp.evaluate(`${SELECT_ALL}.textContent`)) === "Select all 2 shown", await cdp.evaluate(`${SELECT_ALL}.textContent`));
+      const kpopShown = (await cdp.evaluate(rowNames)).length; // read live: the library changes
+      check("label says how many shown", (await cdp.evaluate(`${SELECT_ALL}.textContent`)) === `Select all ${kpopShown} shown`, await cdp.evaluate(`${SELECT_ALL}.textContent`));
       await cdp.evaluate(`${SELECT_ALL}.click()`);
       await sleep(200);
       const sumKpop = await cdp.evaluate(summary);
-      check("with search 'kpop', Select all picks only the 2 matches", sumKpop.startsWith("2 picked"), sumKpop);
+      check(`with search 'kpop', Select all picks only the ${kpopShown} matches`, sumKpop.startsWith(`${kpopShown} picked`), sumKpop);
 
       // The flow must keep ONE size whatever the search shows.
       const SET_QUERY = (q) => `(() => {
