@@ -5,9 +5,11 @@
 // (.Root__cinema-view) over the left panel, the middle and the right panel.
 // In "Side by side" mode this squeezes that view into the right ~62% of the
 // middle + right panel, and stretches the middle view (.Root__main-view) over
-// the rest, so the playlist that's playing sits on the left and the lyrics on
-// the right. Two small round buttons (Full / Side by side) sit at the top of
-// the lyrics view, left of Spotify's own; the choice is saved
+// the rest, so the page that's open sits on the left and the lyrics on the
+// right. Prism doesn't change that page: since Spotify 1.3.12 any page change
+// closes the lyrics view (opening the playing list here made the lyrics close
+// again at once, 2026-12-10). Two small round buttons (Full / Side by side)
+// sit at the top of the lyrics view, left of Spotify's own; the choice is saved
 // (prism:lyricsLayout) so the lyrics button opens the one used last.
 //
 // Spotify still draws and scrolls the lyrics itself: this only moves boxes
@@ -73,17 +75,6 @@ export function shareAt(pointerX: number, areaLeft: number, areaWidth: number): 
 // the default: it's the reason the feature exists. Only "full" means full.
 export function parseLyricsLayout(saved: string | null): LyricsLayout {
   return saved === "full" ? "full" : "split";
-}
-
-// The page that lists the songs of what's playing, or null when it isn't a
-// list (radio, an artist, a single song...). PURE (tested).
-export function listPathFor(contextUri: string | undefined | null): string | null {
-  if (!contextUri) return null;
-  const parts = contextUri.split(":");
-  if (parts[0] !== "spotify") return null;
-  if ((parts[1] === "playlist" || parts[1] === "album") && parts[2]) return `/${parts[1]}/${parts[2]}`;
-  if (parts[1] === "user" && parts[3] === "collection") return "/collection/tracks"; // Liked Songs
-  return null;
 }
 
 const SPLIT_CSS = `
@@ -257,15 +248,6 @@ function wideEnough(): boolean {
   const nav = document.querySelector(".Root__nav-bar");
   if (!top) return false;
   return top.getBoundingClientRect().width - (nav?.getBoundingClientRect().width ?? 0) >= MIN_SPLIT_WIDTH;
-}
-
-// Opens the playing playlist/album/Liked Songs in the middle view, unless
-// it's already there.
-function openPlayingList(): void {
-  const path = listPathFor(Spicetify.Player?.data?.context?.uri);
-  const history = Spicetify.Platform?.History;
-  if (!path || !history || history.location?.pathname === path) return;
-  history.push(path);
 }
 
 // Spotify makes the middle view and the left panel inert (no clicks, no
@@ -550,7 +532,6 @@ function update(): void {
   root.toggleAttribute(ROOM_ATTR, lyrics && roomy);
   root.toggleAttribute(SPLIT_ATTR, split);
   if (split) keepUsable();
-  if (split && !wasSplit) openPlayingList();
   wasSplit = split;
   syncSharedSky(split);
   syncHandle(split);
