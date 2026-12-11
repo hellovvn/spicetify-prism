@@ -58,7 +58,7 @@ async function main() {
   injectHeaderIconStyles(); // hover spin + sparkle on the header diamond
   startHeaderIconMotion(); // HTML sparkles + hover-only SMIL (speed)
   startLyricsTheme(); // twilight lyrics views + bars kept (Settings switch, on by default)
-  startLyricsSplit(); // lyrics side by side with the playing playlist (Full / Side by side switch)
+  startLyricsSplit(); // lyrics side by side with the open page (Full / Side by side switch)
   injectStyles(); // Prism's styles, also needed by the side-panel stats outside the page
   startPanelStats(); // Prism playlist stats in the right-hand panel (Settings switch, on by default)
   registerContextMenu();

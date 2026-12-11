@@ -376,8 +376,11 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     `.Root__main-view` display:none + inert and slides `.Root__nav-bar` off screen (transform) +
     inert. Side by side (`html[data-prism-lyrics-split]`): the view spans main-view-start /
     right-sidebar-end with margin-left 38%, the main view the same columns at width 38% (display,
-    transform and inert undone), right panel hidden. On entering it opens the playing
-    playlist/album/Liked Songs (`listPathFor`). The switch = two round icon buttons
+    transform and inert undone), right panel hidden. It shows whatever page is open: it USED to open
+    the playing list on entering, but since Spotify 1.3.12 ANY page change (push or replace) closes
+    the lyrics view, so the lyrics closed again at once (fixed 2026-12-10). Never navigate while the
+    lyrics are open. Liked Songs now plays as a hidden `spotify:playlist:37i9dQZF1F...` with
+    context metadata format_list_type "liked-songs" (its /playlist/ page redirects to /collection/tracks). The switch = two round icon buttons
     (look "A", developer's pick; they disliked the pill switch here; `[data-prism="lyrics-layout"]`)
     just left of Spotify's own buttons in the view's title row (`[style*="--header-text-color"]`).
     SPEED: while the lyrics are open (and there's room) the middle view stays laid out, hidden,
