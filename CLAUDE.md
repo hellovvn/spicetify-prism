@@ -114,9 +114,17 @@ open-source project) and won't ask users to, so ALL of Last.fm was removed in ON
   Requests go through `Spicetify.CosmosAsync` with a Prism User-Agent: plain fetch from Spotify's
   page got many 503s. MusicBrainz itself was overloaded on 2026-12-01 too (503s even for a first
   properly named request): busy = GenreLookupError.busy, retried.
+  Since 2026-12 ListenBrainz (MetaBrainz) sometimes answers with a "Verifying your browser" HTML page
+  (HTTP 200) instead of JSON (~1 in 5 on 2026-12-10). CosmosAsync then throws "Unexpected token '<'" or
+  returns the HTML: `looksLikeHtmlPage` (match.ts) makes getJson treat ANY HTML answer as busy (back off,
+  retry, never cached). NEVER try to solve or get around the check.
 - Tag cache v3 (old Last.fm tags dropped), 180 days for found genres, 30 days for "none".
 - New finds: `src/spotify/artists.ts` (GraphQL queryArtistOverview: relatedArtists + topTracks),
   genres per candidate ARTIST (MusicBrainz artist search, one call per artist).
+  Artist genres are SAVED between sessions (2026-12-11, `prism:artistTagCache`, same TagCache format and
+  ages, keyed by lower-cased name; `src/discover/artistGenreCache.ts`, tested): a smoke run on 2026-12-10
+  timed out at 29 of 41 artists while MusicBrainz answered 503 to ~1 in 3 requests. Errors/busy are never
+  saved. Smoke: New finds still "Looking" after 2 min = SKIPPED (MusicBrainz slow), not FAIL.
 - Settings' Last.fm section, own/shared keys (`prism:lastfmKey`, `prism:sharedLastfmKey`,
   deleted at startup by removeOldLastfmKeys), key errors and the key guide page are gone.
 - Rejected sources: Deezer (its terms need an approved app, forbid any local copy of metadata,

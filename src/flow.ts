@@ -24,9 +24,11 @@ import type { TrackInfo } from "./spotify/read";
 import { LOG_PREFIX } from "./log";
 import { countFeature } from "./usage/countFeature";
 import {
+  loadArtistTagCacheText,
   loadMoodCacheText,
   loadPlaylistRecordsText,
   loadTagCacheText,
+  saveArtistTagCacheText,
   saveMoodCacheText,
   savePlaylistRecordsText,
   saveTagCacheText,
@@ -57,6 +59,7 @@ import { mergeTracks, type ScanTrack } from "./scan/tracks";
 import { scanSongs, tagStatusOf, type ScanProgress, type ScannedSong } from "./scan/scan";
 import { createRateLimiter, realClock, runPool } from "./scan/limits";
 import { TagCache } from "./scan/tagCache";
+import { cachedArtistGenres } from "./discover/artistGenreCache";
 import { MoodCache } from "./scan/moodCache";
 import { getLyricsMood, pausingLyricsMood } from "./spotify/lyrics";
 import { formatMood, type MoodProfile } from "./mood/lyricsMood";
@@ -308,18 +311,32 @@ export interface NewFindsProgress {
 
 // Answers kept for this session, so Back -> preview again doesn't redo it.
 const newFindsCache = new Map<string, RankedSong[]>();
-// Artist genres for this session (many seeds share related artists).
+// Artist genres asked for in this session (many seeds share related artists;
+// two asks for one artist share one request). Answers are also SAVED between
+// sessions (src/discover/artistGenreCache.ts), so a later Grow skips them.
 const artistTagsCache = new Map<string, Promise<SourcedTag[]>>();
 
-function artistGenres(name: string): Promise<SourcedTag[]> {
+function artistGenres(name: string, saved: TagCache): Promise<SourcedTag[]> {
   const key = name.toLowerCase();
   let pending = artistTagsCache.get(key);
   if (!pending) {
-    pending = musicbrainzArtistTags(name).then((raw) => combineTags([], cleanTags(raw, { artistNames: [name] })));
+    pending = cachedArtistGenres(name, {
+      cache: saved,
+      now: Date.now,
+      lookUp: (artist) => musicbrainzArtistTags(artist).then((raw) => combineTags([], cleanTags(raw, { artistNames: [artist] }))),
+    });
     artistTagsCache.set(key, pending);
     pending.catch(() => artistTagsCache.delete(key)); // a failure is tried again next time
   }
   return pending;
+}
+
+// Saves the artist genres, merged with what's stored now (newer entry wins),
+// like saveTagCache, so two searches at once don't wipe each other's finds.
+function saveArtistTagCache(cache: TagCache): void {
+  const stored = new TagCache(loadArtistTagCacheText());
+  stored.absorb(cache);
+  saveArtistTagCacheText(stored.toJSON(Date.now()));
 }
 
 export async function findNewSongs(
@@ -385,11 +402,12 @@ export async function findNewSongs(
   total = done + new Set(candidates.map((c) => c.artist.toLowerCase())).size;
   onProgress({ done, total });
   const withTags: { song: SimilarSong; tags: SourcedTag[] }[] = [];
+  const savedArtistTags = new TagCache(loadArtistTagCacheText());
   for (const song of candidates) {
     if (shouldStop()) break;
     let tags: SourcedTag[] = [];
     try {
-      tags = await artistGenres(song.artist);
+      tags = await artistGenres(song.artist, savedArtistTags);
     } catch (error) {
       console.warn(`${LOG_PREFIX} new finds: no genres for one artist`, error);
     }
@@ -399,6 +417,7 @@ export async function findNewSongs(
     }
     if (kept.length === 0 || tagMatch(kept, tags).score > 0) withTags.push({ song, tags });
   }
+  if (lookedUp.size > 0) saveArtistTagCache(savedArtistTags); // keeps new answers (also after Cancel)
   const audio = await getAudioAttributes(withTags.map((e) => e.song.track.uri)).catch(() => new Map());
   const score = growScorer(seed, kept);
   const songs: RankedSong[] = withTags

@@ -130,6 +130,9 @@ describe("scanSongs", () => {
     });
     expect(songs.map((s) => s.tagStatus)).toEqual(["error", "song"]);
     expect(progress.at(-1)).toBe(1);
+    // A busy song is never cached (so not as "no genres" either): the next scan asks again.
+    expect(deps.cache.get("spotify:track:a", 0)).toBeFalsy();
+    expect(deps.cache.get("spotify:track:b", 0)).toBeTruthy();
   });
 
   test("other errors fail just that song (no retries)", async () => {
