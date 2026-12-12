@@ -83,6 +83,20 @@ export interface ListenBrainzTags {
   artist: RawTag[];
 }
 
+// Did the site send a web PAGE instead of JSON? Since 2026-12 ListenBrainz
+// sometimes answers with a "Verifying your browser" page (HTML, HTTP 200).
+// CosmosAsync then either throws a JSON parse error ("Unexpected token '<'")
+// or hands back the HTML text. Such an answer means "busy, try later": it is
+// never solved or worked around, only retried after a pause.
+export function looksLikeHtmlPage(data: unknown): boolean {
+  const texts = [data, (data as any)?.message, (data as any)?.body];
+  return texts.some(
+    (text) =>
+      typeof text === "string" &&
+      (/^\s*</.test(text) || /unexpected token '?<|<!doctype|<html/i.test(text))
+  );
+}
+
 // Is this ListenBrainz's real answer for the recording? Only two shapes count:
 // an object keyed by the recording's id (known recording), or an empty {}
 // (unknown recording = no labels). Anything else is an error that must NOT be

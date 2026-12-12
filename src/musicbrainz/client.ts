@@ -18,7 +18,15 @@ import { version as PRISM_VERSION } from "../../package.json";
 import { createRateLimiter } from "../scan/limits";
 import type { SongTagLookup } from "../tags/getSongTags";
 import type { RawTag } from "../tags/rawTag";
-import { artistQuery, bestArtistTags, bestRecording, isListenBrainzAnswer, parseListenBrainzTags, recordingQuery } from "./match";
+import {
+  artistQuery,
+  bestArtistTags,
+  bestRecording,
+  isListenBrainzAnswer,
+  looksLikeHtmlPage,
+  parseListenBrainzTags,
+  recordingQuery,
+} from "./match";
 
 const USER_AGENT = `Prism/${PRISM_VERSION} ( https://github.com/hellovvn/spicetify-prism )`;
 const MUSICBRAINZ = "https://musicbrainz.org/ws/2";
@@ -35,7 +43,8 @@ const shared = ((globalThis as any).__prismGenreLimiters ??= {
 const waitForMusicBrainz = shared.musicbrainz;
 const waitForListenBrainz = shared.listenbrainz;
 
-// "busy" = the site asked us to slow down (HTTP 503/429): the scan waits and
+// "busy" = the site asked us to slow down (HTTP 503/429, or a browser-check
+// page instead of JSON): the scan waits and
 // tries the same song again. Anything else (offline, server error) skips the song.
 export class GenreLookupError extends Error {
   busy: boolean;
@@ -79,12 +88,16 @@ async function getJson(
     }
     if (!threw && isAnswer(data)) return data;
     const code = Number(data?.code ?? data?.status);
-    const busy = code === 503 || code === 429 || /\b(503|429)\b/.test(String(data?.message ?? data));
+    // A web page instead of JSON (ListenBrainz's "Verifying your browser"
+    // check, 2026-12) counts as busy: wait and ask again, never work around it.
+    const page = looksLikeHtmlPage(data);
+    const busy = page || code === 503 || code === 429 || /\b(503|429)\b/.test(String(data?.message ?? data));
     if (busy && attempt < 4) {
       if (!(await sleepUnlessStopped(2000 * 2 ** attempt, shouldStop))) throw new GenreLookupStopped();
       continue;
     }
-    throw new GenreLookupError(`genre lookup failed (${code || String(data?.message ?? data).slice(0, 80)})`, busy);
+    const reason = page ? "busy: got a web page instead of data" : code || String(data?.message ?? data).slice(0, 80);
+    throw new GenreLookupError(`genre lookup failed (${reason})`, busy);
   }
 }
 
