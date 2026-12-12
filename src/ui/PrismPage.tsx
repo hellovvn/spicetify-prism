@@ -42,7 +42,7 @@ import { MergeFlow } from "./MergeFlow";
 import { AddSongIcon, MergeIcon } from "./HomeIcons";
 import { AddToScreen } from "./AddToScreen";
 import { countFeature } from "../usage/countFeature";
-import { addSongTo, findPlaylistsForSong, createFromPreview, createOrganizedPlaylist, findNewSongs, mergePlaylists, friendlyError, loadPlaylistExtras, loadPlaylistStats, loadPlaylistSeed, loadSeed, loadToneFit, loadToneSongs, loadTones, runScan, saveTone } from "../flow";
+import { addSongTo, findPlaylistsForSong, createFromPreview, createOrganizedPlaylist, findNewSongs, mergePlaylists, friendlyError, loadPlaylistExtras, loadPlaylistStats, loadPlaylistSeed, loadSeed, askSeedGenresAgain, loadToneFit, loadToneSongs, loadTones, runScan, saveTone } from "../flow";
 import { getPlaylistName } from "../spotify/read";
 import { ToneEditor } from "./ToneEditor";
 import { isPlaylistUri, PAGE_PATH, parsePageRequest, type PageRequest } from "../nav";
@@ -277,6 +277,7 @@ export function PrismPage() {
         loadSources={getSources}
         runScan={runScan}
         findNew={findNewSongs}
+        askGenresAgain={askSeedGenresAgain}
         describeError={friendlyError}
         onCancel={goHome}
         onScanningChange={setScanning}

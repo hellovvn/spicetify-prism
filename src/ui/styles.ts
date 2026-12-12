@@ -405,6 +405,16 @@ const CSS = `
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 10px rgba(205, 184, 255, 0.35);
   transition: width 300ms ease-out;
 }
+/* Moving bar with no count (fix 1, 2026-12-12): a short fill slides across. */
+.prism-progress.is-indeterminate .prism-progress-fill {
+  display: block;
+  width: 40%;
+  animation: prism-progress-slide 1.6s ease-in-out infinite;
+}
+@keyframes prism-progress-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) {
+  .prism-progress.is-indeterminate .prism-progress-fill { animation: none; width: 100%; opacity: 0.45; }
+}
 
 /* ----- Screen title: the same on every screen -----
    Light 22px display font in white (section headings are 13px bold). */
@@ -581,6 +591,9 @@ const CSS = `
    Off = faint with a dimmed dot. */
 .prism-tag.prism-tag-big { font-size: 13px; line-height: 20px; padding: 4px 12px; gap: 7px; }
 .prism-tag.prism-tag-big::before { width: 8px; height: 8px; }
+/* Placeholder where tags will appear (fix 1, 2026-12-12): dashed, no dot. */
+.prism-tag.prism-tag-placeholder { border-style: dashed; background: transparent; box-shadow: none; backdrop-filter: none; }
+.prism-tag.prism-tag-placeholder::before { display: none; }
 .prism-tag-pick:not(.shared)::before { opacity: 0.45; box-shadow: none; }
 .prism-tag-pick.shared.mood { border-style: dashed; }
 .prism-glass-input::placeholder { color: rgba(255, 255, 255, 0.5); }

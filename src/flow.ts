@@ -7,7 +7,8 @@
 
 import { getPlaylistCover, getPlaylistName, getSources, getSourceTracks, getTrackInfo, isInRootlist } from "./spotify/read";
 import { artistOverview, mainArtistUri } from "./spotify/artists";
-import { isGenreLookupBusy, musicbrainzArtistTags, musicbrainzLookup, musicbrainzLookupUntil } from "./musicbrainz/client";
+import { isGenreLookupBusy, musicbrainzArtistTags, musicbrainzLookupUntil } from "./musicbrainz/client";
+import { keepAsking, type KeepAskingResult } from "./musicbrainz/keepAsking";
 import { candidatesFrom, mergeSimilar, pickCandidates, RELATED_ARTISTS, relatedCloseness, type ArtistSongs, type SimilarSong } from "./discover/discover";
 import { tagMatch } from "./scoring/score";
 import {
@@ -119,8 +120,16 @@ export async function loadSeed(uri: string): Promise<SeedData> {
   console.log(`${LOG_PREFIX} seed song: ${track.name} - ${track.artists.join(", ")}`);
 
   // Promise.all starts all three at once and waits for all of them.
+  // MusicBrainz busy (even after getJson's retries) no longer stops the page:
+  // the seed starts without genres and the screen asks again later.
+  let genresPending = false;
   const [result, audioMap, mood] = await Promise.all([
-    seedTags(track),
+    seedTags(track).catch((error) => {
+      if (!isGenreLookupBusy(error)) throw error;
+      console.warn(`${LOG_PREFIX} seed genres: MusicBrainz busy, asking again in the background`);
+      genresPending = true;
+      return { tags: [] as SourcedTag[], matchedTitle: null };
+    }),
     getAudioAttributes([uri]),
     seedMood(uri),
   ]);
@@ -134,7 +143,30 @@ export async function loadSeed(uri: string): Promise<SeedData> {
     .join(", ");
   console.log(`${LOG_PREFIX} tags: ${tagList || "(none)"}`);
 
-  return { kind: "song", track, tags: result.tags, audio, mood };
+  return { kind: "song", track, tags: result.tags, audio, mood, ...(genresPending ? { genresPending } : {}) };
+}
+
+// The seed's genres, asked again while MusicBrainz stays busy (slower each
+// time, at most 5.5 min in all, then it gives up). Saved in the tag cache like
+// any lookup, so the next Grow from this song has them. shouldStop (the screen
+// closed) also ends a try that's already running.
+export function askSeedGenresAgain(track: TrackInfo, shouldStop: () => boolean): Promise<KeepAskingResult<SourcedTag[]>> {
+  const wait = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      const started = Date.now();
+      const tick = () => {
+        if (shouldStop()) return resolve(false);
+        if (Date.now() - started >= ms) return resolve(true);
+        setTimeout(tick, 1000);
+      };
+      tick();
+    });
+  return keepAsking({
+    ask: (outOfTime) => seedTags(track, () => shouldStop() || outOfTime()).then((result) => result.tags),
+    isBusy: isGenreLookupBusy,
+    wait,
+    now: Date.now,
+  });
 }
 
 // A PLAYLIST as the seed (2026-11-26): its songs scanned like a Grow scan
@@ -165,11 +197,14 @@ export async function loadPlaylistSeed(
 
 // The seed's genre labels: from the tag cache if a scan already looked them
 // up, otherwise from MusicBrainz (and then cached, like a scan would).
-async function seedTags(track: TrackInfo): Promise<{ tags: SourcedTag[]; matchedTitle: string | null }> {
+async function seedTags(
+  track: TrackInfo,
+  shouldStop: () => boolean = () => false
+): Promise<{ tags: SourcedTag[]; matchedTitle: string | null }> {
   const cache = new TagCache(loadTagCacheText());
   const cached = cache.get(track.uri, Date.now());
   if (cached) return cached;
-  const result = await getSongTags(track, musicbrainzLookup);
+  const result = await getSongTags(track, musicbrainzLookupUntil(shouldStop));
   cache.set(track.uri, { tags: result.tags, matchedTitle: result.matchedTitle }, Date.now());
   saveTagCache(cache);
   return result;
