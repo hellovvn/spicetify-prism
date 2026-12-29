@@ -102,15 +102,21 @@ async function screenshot(name) {
 // ---------- MusicBrainz busy ----------
 // MusicBrainz often answers 503 "busy" for everybody. That's their server, not a
 // Prism bug, so checks that need a live genre lookup are then SKIPPED and the rest
-// still runs. ONLY for a busy answer (503/429): any other error still FAILS.
-const isBusyError = (error) => /genre lookup failed \((503|429)\)/.test(error.message);
+// still runs. ONLY for a busy answer (503/429, or ListenBrainz's browser-check page):
+// any other error still FAILS.
+const isBusyError = (error) => /genre lookup failed \((503|429|busy: got a web page instead of data)\)/.test(error.message);
 
-// Waits until the seed song's screen is ready. false = it isn't: either Prism
-// itself says MusicBrainz is busy (it retries for ~30 s first) -> SKIPPED, or -> FAIL.
+// Waits until the seed song's screen is ready WITH its genres looked up. false = it
+// isn't: either Prism itself says MusicBrainz is busy (after ~30 s of retries the
+// screen opens without genres and keeps asking) -> SKIPPED, or -> FAIL.
 async function seedReady(whatNeedsIt) {
   const state = (name) => `document.querySelector('[data-prism-state="${name}"]')`;
   for (let waited = 0; waited < 60000; waited += 250) {
-    if (await cdp.evaluate(`!!${state("ready")}`)) return true;
+    if (await cdp.evaluate(`!!${state("ready")}`)) {
+      if (!(await cdp.evaluate(`!!document.querySelector('[data-prism="seed-genres-pending"]')`))) return true;
+      info(`SKIPPED ${whatNeedsIt}: MusicBrainz is busy (the seed opened without genres, as it should)`);
+      return false;
+    }
     const error = await cdp.evaluate(`${state("error")}?.textContent ?? ""`);
     if (/MusicBrainz .*is busy right now/.test(error)) {
       info(`SKIPPED ${whatNeedsIt}: MusicBrainz is busy`);
