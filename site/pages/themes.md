@@ -1,7 +1,7 @@
-<!-- description: Prism's playlist themes: nine moving skies across Spotify, and a different one per playlist. -->
+<!-- description: Prism's playlist themes: eleven moving skies across Spotify, and a different one per playlist. -->
 # Playlist themes
 
-<p class="lead">Nine moving skies across Spotify, and a different one per playlist.</p>
+<p class="lead">Eleven moving skies across Spotify, and a different one per playlist.</p>
 
 <img class="clip" src="media/themes.webp" alt="A playlist page switching between Prism themes">
 

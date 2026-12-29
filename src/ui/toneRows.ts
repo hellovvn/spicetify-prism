@@ -48,10 +48,8 @@ function chipsHtml(tone: PlaylistTone): string {
 const CSS = `
 /* ----- Tone view on Spotify's playlist page (src/ui/toneRows.ts) ----- */
 /* The tone strip: a slim glass band under the action bar. It sits outside
-   Prism's page, so it brings the few Prism colours it uses. */
+   Prism's page; styles.ts gives it Prism's colours too. */
 [${STRIP_ATTR}] {
-  --prism-accent-soft: #cdb8ff;
-  --prism-ease: 150ms ease-out;
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   width: 100%; box-sizing: border-box; /* the full width of the song list */
   margin: 4px 0 8px; padding: 8px 14px; min-height: 36px;

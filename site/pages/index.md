@@ -19,7 +19,7 @@ is made of, and give Spotify a softer, twilight look. Prism is a free
 <a class="card" href="tone.html"><b>Playlist tone</b><span>Give a playlist a vibe and see which songs drift.</span></a>
 <a class="card" href="stats.html"><b>Playlist stats</b><span>See what any playlist is made of.</span></a>
 <a class="card" href="side-panel.html"><b>Stats beside your music</b><span>A playlist's stats right next to it while you listen.</span></a>
-<a class="card" href="themes.html"><b>Playlist themes</b><span>Nine moving skies across Spotify, and one per playlist.</span></a>
+<a class="card" href="themes.html"><b>Playlist themes</b><span>Eleven moving skies across Spotify, and one per playlist.</span></a>
 </div>
 
 ## Your music, judged song by song

@@ -90,6 +90,6 @@ export function NewCountChoice({ count, onChoose, labelledBy, allowOff = true, p
 // Same sizes as the preview's songs Custom box (PreviewScreen customInput / countHint).
 const styles: Record<string, React.CSSProperties> = {
   input: { width: 76, padding: "5px 10px", fontSize: 13 },
-  hint: { fontSize: 12, color: "#ffb3c7" },
+  hint: { fontSize: 12, color: "var(--prism-error)" },
   max: { fontSize: 12, color: "var(--spice-subtext)" },
 };

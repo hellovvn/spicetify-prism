@@ -13,7 +13,7 @@ const CARDS = [
   { id: "tone", title: "Playlist tone", line: "Give a playlist a vibe and see which songs fit it and which drift.", accent: "#d5c2ff" },
   { id: "stats", title: "Playlist stats", line: "See what any playlist is made of: genres, moods, tempo, artists, eras.", accent: "#ffb8d9" },
   { id: "side-panel", title: "Stats beside your music", line: "A playlist's stats in Spotify's side panel while you listen.", accent: "#a8ecc9" },
-  { id: "themes", title: "Playlist themes", line: "Nine moving skies across Spotify, and a different one per playlist.", accent: "#a9cdff" },
+  { id: "themes", title: "Playlist themes", line: "Eleven moving skies across Spotify, and a different one per playlist.", accent: "#a9cdff" },
 ];
 
 const FONT = "'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif";

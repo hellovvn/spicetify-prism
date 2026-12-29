@@ -516,16 +516,17 @@ function GroupDetail({ group, groupSongs, others, onClose, onRename, onMove, onR
                 dataPrism="move-menu"
               />
             )}
-            <button
-              type="button"
-              className="prism-icon-button"
-              aria-label={`Remove ${song.name} from this group`}
-              title="Remove from this group"
-              onClick={() => onRemove(song.uri)}
-              data-prism="remove-song"
-            >
-              ×
-            </button>
+            <TipWrap text="Remove from this group">
+              <button
+                type="button"
+                className="prism-icon-button"
+                aria-label={`Remove ${song.name} from this group`}
+                onClick={() => onRemove(song.uri)}
+                data-prism="remove-song"
+              >
+                ×
+              </button>
+            </TipWrap>
           </div>
         ))}
       </div>
@@ -595,7 +596,7 @@ const styles: Record<string, React.CSSProperties> = {
   leftPicture: { position: "relative", display: "block", width: TILE_COVER, height: TILE_COVER, flexShrink: 0 },
   leftMark: {
     position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
-    color: "#f4c0d1", fontSize: 32, fontWeight: 300,
+    color: "var(--prism-picked)", fontSize: 32, fontWeight: 300,
   },
   leftTitle: { margin: "0 0 4px", color: "#ffffff", fontSize: 18, fontWeight: 600 },
   detailHead: { display: "flex", gap: 14, alignItems: "flex-start" },

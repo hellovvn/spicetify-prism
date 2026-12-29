@@ -21,6 +21,7 @@ import {
   type LabelChoice,
   type LabelKind,
 } from "../organize/customGroups";
+import { TipWrap } from "./TipWrap";
 import { tagColour } from "./tagLabels";
 
 // Genres shown before anything is typed in the search box: the most common
@@ -92,19 +93,20 @@ export function GroupBuilder({ songs, groups, setGroups, intro, onSort, onBack }
                 </span>
               </button>
               {groups.length > MIN_CUSTOM_GROUPS && (
-                <button
-                  type="button"
-                  className="prism-icon-button"
-                  aria-label={`Remove the group ${g.name}`}
-                  title="Remove this group"
-                  onClick={() => {
-                    edit((gs) => removeCustomGroup(gs, g.id));
-                    if (g.id === active?.id) setActiveId(groups.find((o) => o.id !== g.id)!.id);
-                  }}
-                  data-prism="builder-remove-group"
-                >
-                  ×
-                </button>
+                <TipWrap text="Remove this group">
+                  <button
+                    type="button"
+                    className="prism-icon-button"
+                    aria-label={`Remove the group ${g.name}`}
+                    onClick={() => {
+                      edit((gs) => removeCustomGroup(gs, g.id));
+                      if (g.id === active?.id) setActiveId(groups.find((o) => o.id !== g.id)!.id);
+                    }}
+                    data-prism="builder-remove-group"
+                  >
+                    ×
+                  </button>
+                </TipWrap>
               )}
             </div>
           ))}

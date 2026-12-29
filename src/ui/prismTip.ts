@@ -45,6 +45,21 @@ function addStyle(): void {
 // One tooltip per element, so setPrismTip can change or remove it later.
 const tips = new WeakMap<Element, any>();
 
+// A tooltip closes when the mouse leaves its element. If the element is taken
+// off the page while the tooltip is open (you leave the playlist by keyboard
+// or link), that never happens and it would stay on screen for good. So while
+// a tooltip is open, look now and then whether its element is still there.
+const GONE_CHECK_MS = 250;
+
+function closeWhenGone(tip: any): void {
+  const timer = setInterval(() => {
+    const open = tip.state?.isVisible;
+    if (open && tip.reference.isConnected) return;
+    clearInterval(timer);
+    if (open) tip.hide();
+  }, GONE_CHECK_MS);
+}
+
 // Gives `element` a Prism tooltip with `text`, changes its text, or (empty
 // text) removes it. Safe to call on every update: it only acts on a change.
 // Does nothing if Spicetify's Tippy isn't there.
@@ -71,6 +86,11 @@ export function setPrismTip(element: Element, text: string | undefined | null): 
     allowHTML: false,
     onCreate(tip: any) {
       tip.popper.firstElementChild?.classList.add("prism-tip");
+    },
+    // onMount, not onShown: Spicetify's tooltips never report "fully shown".
+    onMount(tip: any) {
+      props.onMount?.(tip);
+      closeWhenGone(tip);
     },
   });
   if (instance) tips.set(element, instance);

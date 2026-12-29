@@ -263,7 +263,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, padding: "22px 20px", minHeight: 170,
     textAlign: "left", cursor: "pointer", color: "inherit", font: "inherit",
   },
-  doorIcon: { color: "#f4c0d1", display: "flex" },
+  doorIcon: { color: "var(--prism-picked)", display: "flex" },
   doorTitle: { color: "#ffffff", fontSize: 16, fontWeight: 700 },
   doorText: { color: "var(--spice-subtext)", fontSize: 13, lineHeight: 1.5 },
   middle: { flex: 1 },
