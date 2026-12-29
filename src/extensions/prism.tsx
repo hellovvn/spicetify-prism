@@ -160,6 +160,11 @@ function exposeDebugHook() {
     titleVariants,
     // Same as the right-click item / profile menu / header icon.
     startPrism: (uri: string) => openPage({ go: "start", seed: uri }),
+    // true = every genre lookup answers "busy" (tests fix 1's seed screen). Shared
+    // with the page bundle through globalThis. Never changes anything saved.
+    fakeGenreBusy: (on: boolean) => {
+      (globalThis as any).__prismFakeGenreBusy = on;
+    },
     openSettings: () => openPage({ go: "settings" }),
     goHome: () => openPage({ go: "home" }),
     // Scan screen with a fake, hand-driven scan (layout tests). Nothing is scanned.

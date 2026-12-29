@@ -31,6 +31,7 @@ import type { PlaylistSeedData, SeedData, SongSeedData } from "../scoring/growSe
 import { blendMood, blendTags, NO_GENRES_NOTE, playlistSeedMessage, tempoRange } from "../scoring/playlistSeed";
 import { tagColours } from "./tagLabels";
 import { ScanningPrism } from "./PrismIcon";
+import type { KeepAskingResult } from "../musicbrainz/keepAsking";
 
 // The seed types live in src/scoring/growSeed.ts (pure); re-exported here
 // because the page code has always imported them from the panel.
@@ -66,6 +67,9 @@ export interface SeedPanelProps {
     sources: SourceOption[];
     songs: RankedSong[];
   }) => Promise<void>;
+  // Asks again for a song seed's genres while MusicBrainz is busy (fix 1, mockup
+  // "D"): a few tries, at most 5.5 min, then "failed" (see keepAsking.ts).
+  askGenresAgain?: (track: TrackInfo, shouldStop: () => boolean) => Promise<KeepAskingResult<SourcedTag[]>>;
   // DISCOVER: new songs similar to the seed, not in the library (optional).
   findNew?: (
     seed: SeedData,
@@ -82,7 +86,7 @@ export interface SeedPanelProps {
 //   screen "sources": playlist picker (Skip = new finds only, when not Off)
 //   screen "scan":    scanning progress, then a summary
 //   screen "preview": ranked matches with scores; pick what goes in
-export function SeedPanel({ load, loadSources, runScan, describeError, onCancel, onScanningChange, onCreate, findNew }: SeedPanelProps) {
+export function SeedPanel({ load, loadSources, runScan, describeError, onCancel, onScanningChange, onCreate, findNew, askGenresAgain }: SeedPanelProps) {
   const [data, setData] = React.useState<SeedData | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [screen, setScreen] = React.useState<"seed" | "new" | "sources" | "scan" | "preview">("seed");
@@ -114,6 +118,35 @@ export function SeedPanel({ load, loadSources, runScan, describeError, onCancel,
       closed = true;
     };
   }, []);
+
+  // MusicBrainz was busy for the seed song's genres: ask again in the
+  // background a few times (at most 5.5 min, not forever: developer's call). If you're
+  // still on the seed screen the chips appear; after Next this Grow stays as
+  // it is (rough guesses) and the answer is only saved for next time
+  // (developer's pick, 2026-12-12). The outcome is shown only on the seed
+  // screen (now, or after Back). Gave up = a Notice, never "no genres".
+  const [late, setLate] = React.useState<{ tags: SourcedTag[] | null } | null>(null);
+  const [genresFailed, setGenresFailed] = React.useState(false);
+  const pendingTrack = data && data.kind === "song" && data.genresPending ? data.track : null;
+  React.useEffect(() => {
+    if (!pendingTrack || !askGenresAgain) return;
+    let closed = false;
+    askGenresAgain(pendingTrack, () => closed).then((result) => {
+      if (closed || result.kind === "stopped") return;
+      setLate({ tags: result.kind === "answer" ? result.value : null });
+    });
+    return () => {
+      closed = true;
+    };
+  }, [pendingTrack]);
+  React.useEffect(() => {
+    if (!late || screen !== "seed") return;
+    setData((current) =>
+      current && current.kind === "song" ? { ...current, tags: late.tags ?? current.tags, genresPending: false } : current
+    );
+    setGenresFailed(late.tags === null);
+    setLate(null);
+  }, [late, screen]);
 
   // What the next screens use: a seed playlist with only its ticked songs.
   const seed = React.useMemo(
@@ -151,6 +184,7 @@ export function SeedPanel({ load, loadSources, runScan, describeError, onCancel,
       data.kind === "song" ? (
         <SeedContent
           data={data}
+          genresFailed={genresFailed}
           offNames={offNames}
           setOffNames={setOffNames}
           onNext={() => setScreen(findNew ? "new" : "sources")}
@@ -264,6 +298,8 @@ export function SeedPanel({ load, loadSources, runScan, describeError, onCancel,
 // The loaded content: song info, chips, and buttons.
 interface SeedContentProps {
   data: SongSeedData;
+  // MusicBrainz stayed busy (or was out of reach) after the background tries.
+  genresFailed: boolean;
   // The names of the tags the user switched off (empty = all on). Owned by
   // the parent so it survives going to the next screen and back.
   offNames: string[];
@@ -273,7 +309,7 @@ interface SeedContentProps {
   onCancel: () => void;
 }
 
-function SeedContent({ data, offNames, setOffNames, onNext, onCancel }: SeedContentProps) {
+function SeedContent({ data, genresFailed, offNames, setOffNames, onNext, onCancel }: SeedContentProps) {
   // Read Spotify's components here, not at the top of the file: the file can
   // load before Spicetify is ready, but this runs only when the panel shows.
   // `as any`: the buttons are missing from Spicetify's type definitions file.
@@ -322,6 +358,23 @@ function SeedContent({ data, offNames, setOffNames, onNext, onCancel }: SeedCont
         </div>
       </div>
 
+      {data.genresPending && (
+        // Fix 1 (mockup "D"): genres still on their way. Moving progress bar
+        // (no count) + a dashed placeholder where the chips will appear.
+        <section data-prism="seed-genres-pending">
+          <h3 className="prism-heading">Genres</h3>
+          <div style={styles.pendingLine} aria-live="polite">
+            <span style={styles.subtext}>Still asking MusicBrainz (it's busy)…</span>
+            <span className="prism-progress is-indeterminate" style={styles.pendingBar} role="progressbar" aria-label="Asking for genres">
+              <span className="prism-progress-fill" />
+            </span>
+          </div>
+          <div style={styles.chipRow}>
+            <span className="prism-tag prism-tag-big prism-tag-placeholder">Genres will appear here</span>
+          </div>
+        </section>
+      )}
+
       {tags.length > 0 && (
         <>
           <p style={styles.subtext}>Switch off any tags that don't fit the vibe you want.</p>
@@ -345,13 +398,18 @@ function SeedContent({ data, offNames, setOffNames, onNext, onCancel }: SeedCont
 
       {/* prism-notice: see-through box with a rainbow edge (styles.ts).
           role="status" makes screen readers announce the message when it appears. */}
-      {"message" in status && (
-        <p role="status" data-prism="status" data-prism-kind={status.kind} className="prism-notice">
-          {status.message}
+      {"message" in status && !data.genresPending && (
+        <p role="status" data-prism="status" data-prism-kind={genresFailed ? "genres-failed" : status.kind} className="prism-notice">
+          {genresFailed && status.kind === "no-tags" ? GENRES_FAILED_NOTE : status.message}
         </p>
       )}
 
       <div className="prism-actions" style={styles.buttons}>
+        {data.genresPending && (
+          <span style={{ ...styles.subtext, marginRight: "auto", fontSize: 13 }} data-prism="seed-pending-note">
+            Next works now: matches are rough guesses if the genres don't arrive
+          </span>
+        )}
         <ButtonSecondary buttonSize="sm" onClick={onCancel}>
           Cancel
         </ButtonSecondary>
@@ -509,6 +567,11 @@ function PlaylistSeedContent({ data, seed, offNames, setOffNames, offSongs, setO
   );
 }
 
+// Shown when the background tries gave up (fix 1): not "MusicBrainz has no
+// genres", because we don't know that.
+const GENRES_FAILED_NOTE =
+  "Prism couldn't get this song's genres: MusicBrainz is busy or out of reach. Matches will be rough guesses from lyrics mood, tempo and key, and Prism will ask again next time.";
+
 // Inline styles, using Spotify's theme colours (CSS variables), so the panel
 // follows whatever Spicetify theme the user has.
 const styles: Record<string, React.CSSProperties> = {
@@ -517,6 +580,8 @@ const styles: Record<string, React.CSSProperties> = {
   text: { color: "var(--spice-text)", margin: 0, textAlign: "center" },
   subtext: { color: "var(--spice-subtext)", margin: 0 },
   chipRow: { display: "flex", flexWrap: "wrap", gap: 8 },
+  pendingLine: { display: "flex", alignItems: "center", gap: 12, margin: "6px 0 10px" },
+  pendingBar: { display: "block", width: 140, flexShrink: 0 },
   buttons: { display: "flex", justifyContent: "flex-end", gap: 8 },
   head: { display: "flex", alignItems: "center", gap: 16 },
   cover: { width: 64, height: 64, borderRadius: 4, objectFit: "cover", flexShrink: 0 },

@@ -114,9 +114,27 @@ open-source project) and won't ask users to, so ALL of Last.fm was removed in ON
   Requests go through `Spicetify.CosmosAsync` with a Prism User-Agent: plain fetch from Spotify's
   page got many 503s. MusicBrainz itself was overloaded on 2026-12-01 too (503s even for a first
   properly named request): busy = GenreLookupError.busy, retried.
+  Since 2026-12 ListenBrainz (MetaBrainz) sometimes answers with a "Verifying your browser" HTML page
+  (HTTP 200) instead of JSON (~1 in 5 on 2026-12-10). CosmosAsync then throws "Unexpected token '<'" or
+  returns the HTML: `looksLikeHtmlPage` (match.ts) makes getJson treat ANY HTML answer as busy (back off,
+  retry, never cached). NEVER try to solve or get around the check.
+  SEED BUSY (fix 1, 2026-12-12, mockup "D", developer's pick): if the Grow SONG seed's genre lookup is still
+  busy after getJson's retries, loadSeed returns the seed with no tags + `genresPending` instead of failing.
+  The seed screen shows "Still asking MusicBrainz (it's busy)…" (Moving progress) + a Tag placeholder, Next
+  works at once (rough guesses), and `askSeedGenresAgain` (flow.ts; pure loop `src/musicbrainz/keepAsking.ts`,
+  tested) asks again after 30 s, 1 min, 2 min (at most 5.5 min INCLUDING the tries themselves; NOT forever,
+  developer's call), then gives up:
+  the standard Notice says Prism couldn't get the genres (busy or out of reach) and will ask next time (never
+  "no genres": that's only for a real empty answer). Real answers are saved in the tag cache; the outcome only
+  changes the screen while on the seed screen (now or after Back), never a Grow already past Next. Add with Prism still fails on busy (not done). Test with `__prism.fakeGenreBusy(true)` (dev only:
+  every lookup answers busy AT ONCE, so it gives up sooner than a really busy MusicBrainz, where a try takes ~30 s).
 - Tag cache v3 (old Last.fm tags dropped), 180 days for found genres, 30 days for "none".
 - New finds: `src/spotify/artists.ts` (GraphQL queryArtistOverview: relatedArtists + topTracks),
   genres per candidate ARTIST (MusicBrainz artist search, one call per artist).
+  Artist genres are SAVED between sessions (2026-12-11, `prism:artistTagCache`, same TagCache format and
+  ages, keyed by lower-cased name; `src/discover/artistGenreCache.ts`, tested): a smoke run on 2026-12-10
+  timed out at 29 of 41 artists while MusicBrainz answered 503 to ~1 in 3 requests. Errors/busy are never
+  saved. Smoke: New finds still "Looking" after 2 min = SKIPPED (MusicBrainz slow), not FAIL.
 - Settings' Last.fm section, own/shared keys (`prism:lastfmKey`, `prism:sharedLastfmKey`,
   deleted at startup by removeOldLastfmKeys), key errors and the key guide page are gone.
 - Rejected sources: Deezer (its terms need an approved app, forbid any local copy of metadata,

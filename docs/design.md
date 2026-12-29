@@ -202,7 +202,7 @@ Everything Prism remembers stays in Spicetify's LocalStorage under `prism:` (mos
 
 | Data | Keys |
 |---|---|
-| Genres (180 days; "none found" 30) and moods (60 days) | `tagCache`, `moodCache` |
+| Genres (180 days; "none found" 30) and moods (60 days) | `tagCache`, `artistTagCache` (New finds), `moodCache` |
 | How playlists were made, tones | `playlists`, `tones` |
 | Themes | `playlistTheme`, `playlistThemes` |
 | Settings and last choices | `lyricsTheme`, `lyricsLayout`, `lyricsSplitShare`, `panelStats`, `growCount`, `growNewCount` |

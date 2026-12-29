@@ -36,6 +36,24 @@ export function saveTagCacheText(json: string): void {
   }
 }
 
+// ----- Artist genre cache (New finds, see src/discover/artistGenreCache.ts) -----
+// Same format as the tag cache, keyed by artist name. A few hundred artists at
+// most for a typical user, well under 0.1 MB.
+
+const ARTIST_TAG_CACHE_KEY = "prism:artistTagCache";
+
+export function loadArtistTagCacheText(): string | null {
+  return Spicetify.LocalStorage.get(ARTIST_TAG_CACHE_KEY);
+}
+
+export function saveArtistTagCacheText(json: string): void {
+  try {
+    Spicetify.LocalStorage.set(ARTIST_TAG_CACHE_KEY, json);
+  } catch (error) {
+    console.warn("[Prism] couldn't save the artist genre cache", error);
+  }
+}
+
 // ----- Lyrics mood cache (see src/scan/moodCache.ts) -----
 // Only mood profiles (a few numbers per song), never lyrics.
 

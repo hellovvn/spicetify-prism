@@ -2,9 +2,9 @@
 // with REAL answers recorded on 2026-12-01 (tests/fixtures/musicbrainz.json).
 // Run with: npm test
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import fixture from "./fixtures/musicbrainz.json";
-import { artistQuery, bestArtistTags, bestRecording, isListenBrainzAnswer, normTitle, parseListenBrainzTags, pool, recordingQuery } from "../src/musicbrainz/match";
+import { artistQuery, bestArtistTags, bestRecording, isListenBrainzAnswer, looksLikeHtmlPage, normTitle, parseListenBrainzTags, pool, recordingQuery } from "../src/musicbrainz/match";
 import { cleanTags } from "../src/tags/cleanTags";
 
 describe("normTitle", () => {
@@ -104,5 +104,89 @@ describe("isListenBrainzAnswer (errors must never become \"no genres\")", () => 
     expect(isListenBrainzAnswer(null, id)).toBe(false);
     expect(isListenBrainzAnswer("503", id)).toBe(false);
     expect(isListenBrainzAnswer([], id)).toBe(false);
+  });
+});
+
+// Since 2026-12 ListenBrainz sometimes answers with a "Verifying your browser"
+// page (HTML, HTTP 200) instead of JSON. That's "busy": wait and ask again.
+const CHALLENGE = "<!DOCTYPE html><html><head><title>Verifying your browser</title></head><body></body></html>";
+const PARSE_ERROR = new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`);
+
+describe("looksLikeHtmlPage", () => {
+  test("a web page or the JSON error it causes counts", () => {
+    expect(looksLikeHtmlPage(CHALLENGE)).toBe(true);
+    expect(looksLikeHtmlPage("  \n<html>")).toBe(true);
+    expect(looksLikeHtmlPage(PARSE_ERROR)).toBe(true);
+    expect(looksLikeHtmlPage({ message: PARSE_ERROR.message })).toBe(true);
+    expect(looksLikeHtmlPage({ body: CHALLENGE })).toBe(true);
+  });
+
+  test("real answers and other errors don't", () => {
+    expect(looksLikeHtmlPage(fixture.listenbrainz)).toBe(false);
+    expect(looksLikeHtmlPage({})).toBe(false);
+    expect(looksLikeHtmlPage(new Error("offline"))).toBe(false);
+    expect(looksLikeHtmlPage({ status: 503, message: "busy" })).toBe(false);
+    expect(looksLikeHtmlPage(null)).toBe(false);
+  });
+});
+
+describe("musicbrainzLookup with a browser-check page (fake CosmosAsync)", () => {
+  // MusicBrainz search answers normally; ListenBrainz answers with `labels()`.
+  function fakeSpotify(labels: () => any) {
+    const get = vi.fn(async (url: string) => {
+      if (url.includes("musicbrainz.org")) return fixture.recordingSearch;
+      return labels();
+    });
+    (globalThis as any).Spicetify = { CosmosAsync: { get } };
+    return get;
+  }
+  afterEach(() => {
+    delete (globalThis as any).Spicetify;
+    vi.useRealTimers();
+  });
+
+  // A fresh copy of the client per test, with its own rate limiters (they
+  // live on globalThis and are picked up when the module loads), so no test
+  // inherits another's booked request slots.
+  async function freshClient() {
+    delete (globalThis as any).__prismGenreLimiters;
+    vi.resetModules();
+    return import("../src/musicbrainz/client");
+  }
+
+  async function run(promise: Promise<unknown>) {
+    const settled = promise.then(
+      (value) => ({ value }),
+      (error) => ({ error })
+    );
+    await vi.runAllTimersAsync();
+    return settled as Promise<{ value?: any; error?: unknown }>;
+  }
+
+  test("a page (returned or thrown) is retried, then the real labels come through", async () => {
+    vi.useFakeTimers();
+    const { musicbrainzLookup } = await freshClient();
+    let calls = 0;
+    const get = fakeSpotify(() => {
+      calls++;
+      if (calls === 1) return CHALLENGE;
+      if (calls === 2) throw PARSE_ERROR;
+      return fixture.listenbrainz;
+    });
+    const { value, error } = await run(musicbrainzLookup("The Weeknd", "Often"));
+    expect(error).toBeUndefined();
+    expect(value.songTags.find((t: any) => t.name === "trap soul")).toBeTruthy();
+    expect(get.mock.calls.filter(([url]) => String(url).includes("listenbrainz"))).toHaveLength(3);
+  });
+
+  test("a page every time ends as BUSY, never as \"no genres\" (so nothing is cached)", async () => {
+    vi.useFakeTimers();
+    const { isGenreLookupBusy, musicbrainzLookup } = await freshClient();
+    fakeSpotify(() => {
+      throw PARSE_ERROR;
+    });
+    const { value, error } = await run(musicbrainzLookup("The Weeknd", "Often"));
+    expect(value).toBeUndefined(); // not null = "song not found / no genres"
+    expect(isGenreLookupBusy(error)).toBe(true);
   });
 });

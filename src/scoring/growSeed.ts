@@ -17,6 +17,9 @@ export interface SongSeedData {
   tags: SourcedTag[];
   audio: AudioAttributes | null;
   mood: MoodProfile | null; // from the lyrics (step 10); null = unknown
+  // true = MusicBrainz was busy, so no genres yet: the seed screen keeps
+  // asking in the background (fix 1, 2026-12-12). Absent = the lookup answered.
+  genresPending?: boolean;
 }
 
 export interface PlaylistSeedData {
