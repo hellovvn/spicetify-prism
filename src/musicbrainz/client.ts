@@ -16,7 +16,6 @@
 
 import { version as PRISM_VERSION } from "../../package.json";
 import { createRateLimiter } from "../scan/limits";
-import { DEV_TOOLS } from "../buildFlags";
 import type { SongTagLookup } from "../tags/getSongTags";
 import type { RawTag } from "../tags/rawTag";
 import {
@@ -78,7 +77,9 @@ async function getJson(
 ): Promise<any> {
   // Dev-only test switch (debug hook fakeGenreBusy): every lookup answers busy
   // at once, so the "MusicBrainz is busy" screens can be checked any time.
-  if (DEV_TOOLS && (globalThis as any).__prismFakeGenreBusy) throw new GenreLookupError("genre lookup failed (busy: test switch)", true);
+  // Only that hook sets it. Not behind DEV_TOOLS: a second use of DEV_TOOLS in the
+  // always-on script stops esbuild from removing the hook from the public build.
+  if ((globalThis as any).__prismFakeGenreBusy) throw new GenreLookupError("genre lookup failed (busy: test switch)", true);
   for (let attempt = 0; ; attempt++) {
     if (shouldStop()) throw new GenreLookupStopped();
     await wait();
