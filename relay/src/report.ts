@@ -160,17 +160,21 @@ export function defuse(text: string): string {
  * everything after this answer, such as the details. */
 export function closeCodeBlock(text: string): string {
   let open: string | null = null; // the fence that started the block we're in
+  let indent = ""; // its indent: inside a list, a fence without it would start a NEW block
   for (const line of text.split("\n")) {
-    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const match = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
     if (!match) continue;
-    const [, fence, rest] = match;
+    const [, spaces, fence, rest] = match;
     if (open === null) {
-      if (fence[0] === "~" || !rest.includes("`")) open = fence;
+      if (fence[0] === "~" || !rest.includes("`")) {
+        open = fence;
+        indent = spaces;
+      }
     } else if (fence[0] === open[0] && fence.length >= open.length && !rest.trim()) {
       open = null;
     }
   }
-  return open === null ? text : `${text}\n${open}`;
+  return open === null ? text : `${text}\n${indent}${open}`;
 }
 
 /** For text inside the details code block: one line, no backticks (can't close the block). */

@@ -151,6 +151,10 @@ describe("closeCodeBlock", () => {
     expect(closeCodeBlock("```\n```js")).toBe("```\n```js\n```"); // "```js" can't close a block
   });
 
+  it("keeps the fence's indent, so a block in a list is really closed", () => {
+    expect(closeCodeBlock("- item\n  ```\n  x")).toBe("- item\n  ```\n  x\n  ```");
+  });
+
   it("leaves closed blocks and ordinary text alone", () => {
     for (const text of ["plain", "```\na\n```", "```\na\n````", "```one line```", "a `code` word"]) {
       expect(closeCodeBlock(text)).toBe(text);
