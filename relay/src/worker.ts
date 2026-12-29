@@ -15,7 +15,7 @@ import { buildIssue, parseReport } from "./report";
 import { importPrivateKey, makeAppJwt } from "./githubAuth";
 import { countUser, isUsageAuthorized, readUsage } from "./usage";
 import { parseFeatureReport, readFeatures, recordFeatures } from "./features";
-import { declaredTooLong, hashPepper, senderId } from "./limits";
+import { declaredTooLong, hashPepper, isAllowedSender, senderId } from "./limits";
 
 // Minimal type for the KV binding, so the project needs no Cloudflare type package.
 interface KV {
@@ -45,6 +45,8 @@ interface Env {
   LIMITS: KV;
   /** Burst guard for /report: 1 per sender per minute. Missing = only the KV counters. */
   REPORT_BURST?: RateLimiter;
+  /** Burst guard for the usage counts: 10 per sender per minute. Missing = no guard. */
+  USAGE_BURST?: RateLimiter;
 }
 
 /** The part of Cloudflare's ExecutionContext the relay uses. */
@@ -73,7 +75,7 @@ export default {
       if (pepper && ctx) {
         const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
         ctx.waitUntil(
-          countUser(env.LIMITS, ip, new Date(), pepper).catch((e) =>
+          countHello(env, ip, pepper).catch((e) =>
             console.log("usage count failed:", e instanceof Error ? e.message : String(e)),
           ),
         );
@@ -97,6 +99,9 @@ export default {
     }
     if (url.pathname === "/features") {
       if (request.method !== "POST") return reply(405, { ok: false, error: "Use POST." }, cors);
+      if (!isAllowedSender(request.headers.get("Origin"), env.ALLOWED_ORIGINS)) {
+        return reply(403, { ok: false, error: "Not allowed from this website." }, cors);
+      }
       const pepper = hashPepper(env);
       if (!pepper) return new Response(null, { status: 204, headers: cors }); // counting not set up: accept and drop
       if (declaredTooLong(request.headers.get("Content-Length"), MAX_FEATURES_BYTES)) {
@@ -114,6 +119,7 @@ export default {
       if (!parsed.ok) return reply(400, { ok: false, error: parsed.error }, cors);
       const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
       try {
+        if (await usageBurst(env, ip)) return reply(429, { ok: false, error: "Please try again later." }, cors);
         await recordFeatures(env.LIMITS, parsed.report, ip, new Date(), pepper);
       } catch (e) {
         console.log("feature count failed:", e instanceof Error ? e.message : String(e));
@@ -123,6 +129,9 @@ export default {
     }
     if (url.pathname !== "/report") return reply(404, { ok: false, error: "Not found." }, cors);
     if (request.method !== "POST") return reply(405, { ok: false, error: "Use POST." }, cors);
+    if (!isAllowedSender(request.headers.get("Origin"), env.ALLOWED_ORIGINS)) {
+      return reply(403, { ok: false, error: "Not allowed from this website." }, cors);
+    }
     if (env.REPORTS_ENABLED === "off") {
       return reply(503, { ok: false, error: "Reporting is turned off right now." }, cors);
     }
@@ -162,6 +171,19 @@ export default {
     }
   },
 };
+
+// ---- Usage counts ----
+
+/** True when this sender called the counting endpoints too often in the last minute. */
+async function usageBurst(env: Env, ip: string): Promise<boolean> {
+  if (!env.USAGE_BURST) return false;
+  return !(await env.USAGE_BURST.limit({ key: senderId(ip) })).success;
+}
+
+async function countHello(env: Env, ip: string, pepper: string): Promise<void> {
+  if (await usageBurst(env, ip)) return;
+  await countUser(env.LIMITS, ip, new Date(), pepper);
+}
 
 // ---- Rate limits ----
 // 1. REPORT_BURST (Cloudflare's Rate Limiting binding): 1 per sender per minute. It counts

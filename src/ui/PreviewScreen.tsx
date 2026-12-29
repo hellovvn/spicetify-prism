@@ -536,7 +536,7 @@ const styles: Record<string, React.CSSProperties> = {
   countRow: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" },
   countLabel: { fontSize: 13, fontWeight: 600, color: "var(--spice-text)" },
   customInput: { width: 76, padding: "5px 10px", fontSize: 13 },
-  countHint: { fontSize: 12, color: "#ffb3c7" },
+  countHint: { fontSize: 12, color: "var(--prism-error)" },
   newStatus: { fontSize: 12, color: "#bff3e1" },
   newLoading: { display: "inline-flex", alignItems: "center", gap: 8 },
   newBar: { display: "block", width: 140 },

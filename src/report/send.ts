@@ -2,6 +2,7 @@
 // GitHub issue. No GitHub token or key is in Prism: the relay holds the App's key.
 
 import type { ReportInput } from "../../relay/src/report";
+import { repoLink } from "../repoLink";
 
 /** The relay's address (relay/README.md). Empty = reporting off. */
 export const REPORT_RELAY_URL = "https://prism-reports.hellovvn-spicetify-prism.workers.dev";
@@ -24,7 +25,7 @@ export async function sendReport(report: ReportInput): Promise<SendResult> {
     });
     const data = (await res.json().catch(() => null)) as { ok?: boolean; number?: number; url?: string; error?: string } | null;
     if (res.ok && data?.ok && typeof data.number === "number") {
-      return { ok: true, number: data.number, url: data.url ?? "" };
+      return { ok: true, number: data.number, url: repoLink(data.url) ?? "" };
     }
     return { ok: false, error: data?.error ?? `Couldn't send the report (error ${res.status}). Please try again later.` };
   } catch {

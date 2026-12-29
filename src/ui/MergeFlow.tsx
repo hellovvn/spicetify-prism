@@ -275,7 +275,7 @@ function MergeReview(props: {
                 <span style={styles.rowName}>{source.name}</span>
                 <span style={styles.rowSub}>{lists[i].length} songs</span>
               </span>
-              <span style={{ ...styles.status, ...(done && phase === "done" ? { color: "#ffb3d1" } : {}) }}>{right}</span>
+              <span style={{ ...styles.status, ...(done && phase === "done" ? { color: "var(--prism-error)" } : {}) }}>{right}</span>
             </div>
           );
         })}

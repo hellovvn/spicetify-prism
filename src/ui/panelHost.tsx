@@ -336,7 +336,7 @@ function PanelWaiting({ tabs, message, isError = false }: { tabs: React.ReactNod
     <div className="prism-cosmos" style={{ position: "absolute", inset: 0, borderRadius: 8, color: "#ffffff" }} data-prism="panel-waiting">
       <div style={{ position: "relative", zIndex: 1, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
         {tabs}
-        <p style={{ margin: 0, fontSize: 12, color: isError ? "#ffb3d1" : "#cdb8ff" }}>{message}</p>
+        <p style={{ margin: 0, fontSize: 12, color: isError ? "var(--prism-error)" : "var(--prism-accent-soft)" }}>{message}</p>
       </div>
     </div>
   );

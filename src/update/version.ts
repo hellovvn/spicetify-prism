@@ -2,6 +2,8 @@
 // Pure parts: reading GitHub's answer, comparing versions, deciding whether to
 // show the notice. The fetch itself is in check.ts.
 
+import { repoLink } from "../repoLink";
+
 /** What we remember about the latest release (saved as prism:updateCheck). */
 export type LatestRelease = { version: string; url: string };
 export type SavedCheck = { checkedAt: number; latest: LatestRelease | null };
@@ -32,11 +34,12 @@ export function readRelease(data: unknown): LatestRelease | null {
   if (!data || typeof data !== "object") return null;
   const d = data as { tag_name?: unknown; html_url?: unknown; draft?: unknown; prerelease?: unknown };
   if (d.draft || d.prerelease) return null;
-  if (typeof d.tag_name !== "string" || typeof d.html_url !== "string") return null;
+  if (typeof d.tag_name !== "string") return null;
   const v = parseVersion(d.tag_name);
   // Only links to the repo's own GitHub pages.
-  if (!v || !d.html_url.startsWith("https://github.com/")) return null;
-  return { version: v.join("."), url: d.html_url };
+  const url = repoLink(d.html_url);
+  if (!v || !url) return null;
+  return { version: v.join("."), url };
 }
 
 /** The saved check (JSON text) or null when missing / unreadable. */
@@ -45,7 +48,8 @@ export function parseSavedCheck(text: string | null): SavedCheck | null {
   try {
     const d = JSON.parse(text);
     if (typeof d?.checkedAt !== "number") return null;
-    const latest = d.latest && typeof d.latest.version === "string" && typeof d.latest.url === "string" ? d.latest : null;
+    const url = repoLink(d.latest?.url);
+    const latest = url && typeof d.latest.version === "string" ? { version: d.latest.version, url } : null;
     return { checkedAt: d.checkedAt, latest };
   } catch {
     return null;

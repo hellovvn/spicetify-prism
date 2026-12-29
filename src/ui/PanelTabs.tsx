@@ -10,6 +10,7 @@
 
 import React from "react";
 import type { PanelView } from "./sidePanel";
+import { TipWrap } from "./TipWrap";
 
 interface PanelTabsProps {
   view: PanelView;
@@ -38,17 +39,18 @@ export function PanelTabs({ view, onPick, onMinimize }: PanelTabsProps) {
   if (!onMinimize) return seg;
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%" }}>
-      <button
-        type="button"
-        className="prism-icon-button"
-        aria-label="Hide the side panel"
-        title="Hide the side panel"
-        onClick={onMinimize}
-        data-prism="panel-minimize"
-        style={{ display: "grid", placeItems: "center", padding: 0 }}
-      >
-        <MinimizeIcon />
-      </button>
+      <TipWrap text="Hide the side panel">
+        <button
+          type="button"
+          className="prism-icon-button"
+          aria-label="Hide the side panel"
+          onClick={onMinimize}
+          data-prism="panel-minimize"
+          style={{ display: "grid", placeItems: "center", padding: 0 }}
+        >
+          <MinimizeIcon />
+        </button>
+      </TipWrap>
       {seg}
       <span style={{ width: 28, flexShrink: 0 }} aria-hidden="true" />
     </div>

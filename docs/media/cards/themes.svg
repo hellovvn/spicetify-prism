@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 200" width="1280" height="200" role="img" aria-labelledby="t d">
   <title id="t">Playlist themes</title>
-  <desc id="d">Nine moving skies across Spotify, and a different one per playlist.</desc>
+  <desc id="d">Eleven moving skies across Spotify, and a different one per playlist.</desc>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#140f2b"/>
@@ -68,5 +68,5 @@
   </g>
 
   <text x="186" y="94" fill="#f6f1ff" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="600">Playlist themes</text>
-  <text x="188" y="136" fill="#d8ccfa" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="22">Nine moving skies across Spotify, and a different one per playlist.</text>
+  <text x="188" y="136" fill="#d8ccfa" font-family="'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="22">Eleven moving skies across Spotify, and a different one per playlist.</text>
 </svg>

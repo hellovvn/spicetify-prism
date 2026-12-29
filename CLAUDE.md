@@ -1,5 +1,5 @@
 # Prism (Spicetify extension)
-Repo: github.com/hellovvn/spicetify-prism, folder Documents\Projects\spicetify-prism.
+Repo: github.com/hellovvn/spicetify-prism, folder Documents\Projects\Playlist Prism.
 
 ## Goal
 Prism is a Spotify companion that helps people get more out of the music they already
@@ -12,11 +12,11 @@ the user's library, clearly marked, user-controlled (Off/5/10/20/Custom up to 50
 the NEW playlist.
 
 ## User flow
-1. Right-click a song, then choose **Grow a playlist with Prism** (option to add a second seed).
-2. Fetch and clean the seed songs' tags, then show them as toggleable chips.
+1. Right-click a song, then choose **Grow a playlist with Prism** (or grow from a whole playlist).
+2. Fetch and clean the seed's tags, then show them as toggleable chips.
 3. The user turns off any tags they don't want.
 4. The user picks source playlists and/or Liked Songs.
-5. Scan the sources, score each candidate against the seed (tags, BPM/key, later lyrics
+5. Scan the sources, score each candidate against the seed (tags, BPM/key, lyrics
    mood), and show a preview with each song's score and the reasons it matched.
 6. The user confirms, and the extension creates a **new** playlist with those songs.
    Candidates come from the selected sources, plus (if on) the marked "New finds": top songs
@@ -161,6 +161,9 @@ The start page has no "What would you like to do?" heading any more (Prism will 
 changing playlist contents in the future, so its "never changed" line no longer holds).
 
 ## Build plan
+(A dated log: older entries describe what was true then, and later entries win. "Last.fm" in
+entries before 2026-12-01 = MusicBrainz + ListenBrainz now. The current design is in
+`docs/design.md`.)
 Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cleanup,
 4b title retries + artist fallback, 4c BPM/key, 5 seed panel + chips, 6 source picker,
 7 scan (throttle, cache, progress), 8 scoring + preview (top 30 recommended, ticked),
@@ -172,13 +175,11 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   playlist (see GROW FROM A PLAYLIST) covers several seed songs.
 - 10: Lyrics mood (word list) as an extra score. Done (tested by the developer 2026-11-21).
 - 12 (redesign, decided 2026-11-21): Playlist Prism becomes ONE page (Spicetify custom app,
-  `/playlist-prism`) instead of popups. Header (top bar) icon only, no sidebar entry. Inside the
-  page, each Prism being generated is a TAB. Right-click "Grow a playlist with Prism" opens the page
-  with a new tab for that song. Scans keep running while the user browses Spotify.
+  `/prism`) instead of popups. Header (top bar) icon only, no sidebar entry. Right-click
+  "Grow a playlist with Prism" opens the page for that song (one task at a time; the planned tabs were dropped, see 12b). Scans keep running while the user browses Spotify.
   - 12a: switch to a custom app; the 4 screens + settings live on the page (one Prism at a time,
     leaving the page ends it); start screen: playing song or pasted link. Page content is
-    centred both ways; header icon = faceted pyramid diamond on a purple circle, hover: spin, star
-    halo, rainbow ring (`src/ui/headerIcon.ts`, CSS injected by the always-on script; icon SVG in
+    centred both ways; header icon (now the Prism star, see PRISM ICONS) on a purple circle (`src/ui/headerIcon.ts`, CSS injected by the always-on script; icon SVG in
     `src/assets/prism.svg`). DONE: tested by the developer and committed 2026-11-22.
   - 12b: tabs + background jobs: a job store outside React so scans survive navigation; parallel
     scans share the one Last.fm rate limiter.
@@ -188,9 +189,9 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     keep their screen, picks and running scan; other screens (stats, tone, Add, demos) go back to
     home when you leave. Grow's "Create" only opens the new playlist if you're still on /prism.
     Still ONE task at a time (no tabs).
-  - 12c: purple "cosmic" theme scoped to the page; translucent spinning diamond while scanning
-    (respect reduced motion). DONE early with 12a (committed 2026-11-22): twilight background with
-    wavy rainbow light bands + sparkles, glass header/buttons/popup, star-halo scanning diamond.
+  - 12c: purple "cosmic" theme scoped to the page; an animated icon while scanning (now the Prism star,
+    see SCANNING ICON; respect reduced motion). DONE early with 12a (committed 2026-11-22): twilight background with
+    wavy rainbow light bands + sparkles, glass header/buttons/popup.
   - 12d: result rows: tag chips with the shared tags highlighted, mood and BPM/key labels, score badge.
     Built early with 12a's polish (developer picked mockup "C" + "frosted glass with colour dot"):
     score ring, labels from `src/ui/tagLabels.ts` (colour = hash of the tag name), BPM/key + mood.
@@ -312,8 +313,9 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     now, picked by default / paste a link) + the action row Back · "Next: pick playlists" /
     "Find playlists", in the same spot as the playlist picker's on Merge and Remix. Reduced motion: no swirl.
     Smoke: `tile-prism`/`tile-organize` buttons, `grow-back`, `grow-next`, `grow-option-link`.
-- 14 (to-do, asked 2026-11-22; not designed yet, so show mockups first):
-  - 14a THEMES: the user can switch the page's background away from purple twilight. Options:
+- 14 (asked 2026-11-22; done except 14a for Prism's OWN page):
+  - 14a THEMES FOR PRISM'S OWN PAGE (not built; the page keeps twilight, developer's choice. The themes for
+    Spotify's pages ARE built, see PLAYLIST THEMES): the user can switch the page's background away from purple twilight. Options:
     sunset, twilight (current), dusk, and a few more (for example dawn, aurora, ocean). Pick in
     Settings; saved in Spicetify.LocalStorage. The colours should be CSS variables, so a theme
     only swaps the variables.
@@ -323,8 +325,8 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   - 14b PER-PLAYLIST THEME: a theme can be set on one playlist. Opening that playlist in Spotify
     changes the background to its theme. This is a local setting only (LocalStorage keyed by
     playlist URI) and must NEVER write to the playlist itself (hard rule).
-    BUILT 2026-11-25 (developer's pick "A, right-click sub-menu"; not committed): right-click one
-    playlist > "Prism theme" > one of the 10 themes (the main one says "(default)"; picking it removes the playlist's own theme), each with
+    BUILT 2026-11-25 (developer's pick "A, right-click sub-menu"): right-click one
+    playlist > "Prism theme" > one of the 11 themes or No theme (the main one says "(default)"; picking it removes the playlist's own theme), each with
     a gradient swatch icon; the current choice's row is tinted lavender (`data-prism-chosen` on its swatch; `src/ui/playlistThemeMenu.ts`, item
     names re-set in shouldAdd -> redraw, like Add with Prism). Saved in `prism:playlistThemes`
     (JSON URI -> theme id; parseThemeOverrides / withThemeOverride / effectiveTheme in
@@ -335,7 +337,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     background per row; only while a main theme is on). The rest of the left panel, the bars
     ("Quiet night" on/off) and the other pages follow the MAIN theme only.
   - 14c The LYRICS view follows the active theme (the playlist's theme if it has one).
-    FIRST PART BUILT 2026-11-22 (not committed): `src/ui/lyricsTheme.ts`, injected by the
+    FIRST PART BUILT 2026-11-22: `src/ui/lyricsTheme.ts`, injected by the
     always-on extension, gives Spotify's lyrics views the twilight colours. It overrides the
     CSS variables Spotify writes per song (--cinema-mode-bg-color-from/to,
     --lyrics-color-*) with !important, found with [style*="..."] selectors, not generated
@@ -362,7 +364,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     screen, immersive) come back. The switch sends LYRICS_THEME_CHANGED_EVENT, so it takes
     effect without a reload. startLyricsTheme() in the always-on script applies it.
     FOLLOWS THE PLAYLIST THEME (2026-11-25, developer's pick "D, moving sky + reading veil";
-    built, not committed): with a playlist theme on, `syncLyricsSky` (lyricsTheme.ts) puts the
+    built): with a playlist theme on, `syncLyricsSky` (lyricsTheme.ts) puts the
     theme's sky (`buildSky`, exported from ui/playlistTheme.ts) + `.prism-lyrics-veil` into the
     lyrics view's still box; lines use LYRICS_LINE_COLOURS (theme/playlistTheme.ts) via
     html[data-prism-lyrics-sky]. Watches .Root__top-container (children only) for the cinema view.
@@ -408,8 +410,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     restarted it; fixed with `spicetify backup apply`). If Spotify looks plain (no Prism,
     `Spicetify` undefined, Apps\xpui.spa present), it updated: run `spicetify backup apply`.
   - 14e DISCOVER in Prism playlists (SOURCE REPLACED 2026-12-01: Spotify related artists, see LAST.FM
-    REMOVED; the Last.fm pipeline below is history): BUILT 2026-11-23 (not committed; smoke-tested, waiting for
-    the developer's test). Similar songs NOT in the user's library ("New finds"), only ever
+    REMOVED; the Last.fm pipeline below is history): BUILT 2026-11-23. Similar songs NOT in the user's library ("New finds"), only ever
     added to the NEW playlist.
     Spike (6 seeds, a ~760-song library): Last.fm `track.getSimilar` gave 30 for every seed;
     118/120 found on Spotify by exact title + artist; ~6% already in the library; the top 1-3
@@ -431,7 +432,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
     everywhere by `.prism-star-icon` (src/ui/prismStar.ts): the 4-point star filled with the pastel
     rainbow, gently twinkling, 1em. Used in the New finds status, the New find pill and the
     Tone strip title. RankedSong.newFind marks them.
-- GROW SONG COUNT (2026-11-23, not committed): preview chips "Songs from your playlists"
+- GROW SONG COUNT (2026-11-23): preview chips "Songs from your playlists"
   10/20/30/50/All/Custom (1-500), saved as `prism:growCount` (default 30). Choosing a count
   RE-TICKS exactly the best N (hand ticks before it are replaced); "All" = every match, no
   score floor. `picksFor`/`parsePickCount` in rank.ts. (Shift-click range ticking was built
@@ -439,7 +440,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
 - GROW PLAYLIST ORDER (2026-11-23, developer's wish): the seed is always first, the rest is
   SHUFFLED, with the new finds spread evenly through it (never bunched at the start).
   `playlistOrder` in `src/scoring/playlistOrder.ts` (pure, tested), used by createFromPreview.
-- SIDE-PANEL STATS (built 2026-11-22, not committed): when a playlist Prism made or organized
+- SIDE-PANEL STATS (built 2026-11-22): when a playlist Prism made or organized
   (one with a saved record) is open, Spotify's right-hand Now Playing panel shows its stats,
   layout "P2" (developer's pick): a strip with the song playing now, then name + "Grown
   from"/"Organized from" + date, built-from tag chips, fingerprint bubbles, songs/length/avg
@@ -469,7 +470,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   underneath. The side panel's host (solid twilight background) is placed at once on a page
   change, and its stats are drawn when the browser is idle, so Spotify's own panel never
   flashes. Checked with a Chrome screencast (frames keep coming every ~10 ms).
-- UI STANDARD (developer approved 2026-11-23, built, not committed): one look per element,
+- UI STANDARD (developer approved 2026-11-23, built): one look per element,
   documented in `docs/ui-elements.md` (see "UI elements" below).
 - Stats page text sizes (kept consistent): summary values 24px, a panel's headline value 16px,
   counts beside bars 13px, section headings 13px, smaller lines 12px.
@@ -614,7 +615,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   page still exists (debug hook openTone). Pure strip/ring helpers
   are in `src/ui/toneView.ts` (toneRows imports React via the pop-up, which tests can't load).
   On = a 32px score ring in every song row (in .main-trackList-rowSectionEnd); songs under 50%
-  get a GREY ring (rows are never faded, developer's request 2026-11-24). Songs with no Last.fm tags are scored on mood + tempo only ("partial", a FADED ring at
+  get a GREY ring (rows are never faded, developer's request 2026-11-24). Songs with no genre tags are scored on mood + tempo only ("partial", a FADED ring at
   half strength; developer's pick); no mood/tempo either = "–".
   "Tone fit" (`loadToneFit` in flow.ts, `toneSummary`) shows as a 5th stat card on the stats page
   and a 5th number cell in the side panel (average of all scores; hover = breakdown; fits/drift
@@ -628,7 +629,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   that (the Recommended rows) are remembered and never trigger a re-read again.
   Testing note: the CDP "keep the page active" emulation only lasts while THAT debug connection
   is open, so set it in the same connection that runs a check (or timers crawl while hidden).
-  GROWN PLAYLISTS START WITH A TONE (2026-11-24, not committed): createFromPreview saves
+  GROWN PLAYLISTS START WITH A TONE (2026-11-24): createFromPreview saves
   `toneFromGrow` (tone.ts, tested): genres = the chips kept ON, moods = the seed's main lyrics
   moods, tempo = a band if 70% of seed + picks share one (`commonTempo`, also used by
   suggestTone), view switched ON. Local only; a failure leaves the playlist fine.
@@ -638,7 +639,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   committed 2026-11-24 in PR #10). Spotify's grey sticky bars (top bar + song-list column header)
   become twilight glass and its green accents (play buttons, liked ticks, playing title)
   Prism pastels, on themed playlist pages only. Settings > "Playlist theme": No theme (default) /
-  Northern lights / Starry night / Bubble nebula (segmented choice, saved as
+  11 themes since 2026-12-01 (see MORE THEMES and WINTER THEMES; pills, saved as
   `prism:playlistTheme`, PLAYLIST_THEME_CHANGED_EVENT applies it at once). With a theme on,
   EVERY playlist page (developer's choice) gets: a moving sky behind the page
   (`.prism-pl-sky`, first child of .Root__main-view with z-index -1; the view gets
@@ -650,10 +651,10 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   songs + tag cache only, nothing sent to Last.fm. Prism's own page keeps its twilight sky
   (developer's choice). Code: `src/theme/playlistTheme.ts` (pure, tests/playlistTheme.test.ts),
   `src/ui/playlistTheme.ts` (always-on). Densities scale with the window (mockups were 680px).
-  MORE THEMES (14a, decided 2026-11-25 after five mockup rounds; built, not committed): 6 more,
-  so 9 + No theme (an "Ocean" theme was built and then REMOVED at the developer's request,
+  MORE THEMES (14a, decided 2026-11-25 after five mockup rounds; built): 6 more,
+  so 9 + No theme then, 11 with the two winter themes (an "Ocean" theme was built and then REMOVED at the developer's request,
   2026-11-25; a saved "ocean" falls back to No theme / the main theme). Ids/labels (Settings order): twilight "Twilight" (Prism's page sky:
-  glows + rainbow light bands, NO sparkles), aurora, stars, milkyway "Milky Way" (M2),
+  glows + rainbow light bands + sparkles), aurora, stars, milkyway "Milky Way" (M2),
   nebula, afterglow "Afterglow" (S2), mist "Misty morning", blossom
   "Blossom canopy" (B2), rain "Window rain" (R1).
   TWEAKS after seeing them in Spotify (2026-11-25, developer's requests): Twilight got the Prism
@@ -800,7 +801,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   `spotify:playlist:37i9dQZF1F...` that isn't in the rootlist, so Spotify never sets
   aria-selected on it. FIX: on /collection/tracks the row whose cover is
   `img[src*="/liked-songs/"]` counts as open (`isLikedSongsPage`); the open row's box gets
-  `.prism-lib-open`. The Liked Songs PAGE itself still has no playlist theme (not /playlist/).
+  `.prism-lib-open`. The Liked Songs PAGE has the sky too (16a), without the colour rail and genre mix.
 - THEME AUDIT (2026-11-24): besides Prism's page, playlist pages, lyrics and the left panel,
   Spotify still showed its own black/grey/green on 4 bars/panels (top bar, right panel, player
   bar, "Playing on ..." strip; now DONE, see "Quiet night" below) and ~9 page types (see 16).
@@ -825,7 +826,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   JS pointer events: to test, dispatch pointerover/mouseenter on the button (CDP mouse moves didn't).
   Testing note: Git Bash rewrites a "/search" argument into "C:/Program Files/Git/search";
   use MSYS_NO_PATHCONV=1 when passing Spotify paths to node scripts.
-- ADD WITH PRISM (asked 2026-11-24; built, not committed, waiting for the developer's test):
+- ADD WITH PRISM (asked 2026-11-24; built):
   pick a song, Prism shows the TOP 5 of your playlists that fit it best and adds the song to the
   one(s) you click. Developer's decisions: same song-level signals as everything else (scoreSong:
   tags, lyrics mood, BPM, key); candidates = playlists with rootlist `canAdd` (own AND
@@ -864,8 +865,10 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   the Worker secret GITHUB_PRIVATE_KEY: never in Prism, never committed (*.pem is gitignored).
   No replies to users (no contact field). Relay: 1/sender/minute (Rate Limiting binding REPORT_BURST, atomic;
   sender = IPv4 or IPv6 /64), 3/sender/hour, 50/day (KV, approximate; KV failure = 503, fail closed),
-  @mentions (also &#64; / fullwidth) and #123 issue refs defused,
-  pure parts tested (tests/relayReport.test.ts).
+  @mentions (also &#64; / fullwidth) and #123 issue refs defused, links/images/HTML shown as plain text,
+  /report and /features refuse other websites (Origin not in ALLOWED_ORIGINS), usage counts: one per IPv4 or
+  IPv6 /64 a day and max 10 calls/sender/minute (USAGE_BURST) (2026-12-29; live only once the relay is redeployed),
+  pure parts tested (tests/relayReport.test.ts), request handling in tests/relayWorker.test.ts.
   FORM (mockup "B", developer's pick 2026-11-25): Settings > "Help make Prism better" > "Report a
   bug" / "Suggest an idea" opens `src/ui/ReportScreen.tsx` INSIDE the Settings layer
   (SettingsState.report), so the screen underneath is kept. Pure parts `src/report/report.ts`
@@ -899,18 +902,18 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   (it follows displayName). Each machine needs the Spicetify swap once:
   `spicetify config custom_apps playlist-prism-` then `spicetify config custom_apps prism`,
   build, `spicetify apply`; the old CustomApps\playlist-prism folder can then be deleted.
-- 16 (to-do, asked 2026-11-24; NEXT step for theming): give the rest of Spotify's PAGES the
+- 16 (asked 2026-11-24; DONE 2026-11-25, all pages below): give the rest of Spotify's PAGES the
   Prism look, so nothing shows Spotify's plain #121212 / green while a playlist theme is on.
   Already themed: Prism's page, /playlist/ pages (`src/ui/playlistTheme.ts`), lyrics views
   (`lyricsTheme.ts`), the left panel (`libraryTheme.ts`) and the bars (`chromeTheme.ts`,
-  "Quiet night", PR #12). Still Spotify's own look (audit 2026-11-24, screenshots of each):
+  "Quiet night", PR #12). Was still Spotify's own look at the audit of 2026-11-24:
   1. Home (/)                      6. Artist pages (/artist/...): cover-colour header, green play
   2. Search / Browse all (/search): loud category tiles on #121212
   3. Liked Songs (/collection/tracks): Spotify's purple header, green play, grey filter chips
   4. Your Library (/collection)    7. Settings (/preferences): grey, green switches
   5. Album pages (/album/...): cover-colour header, green play   8. Listening history (/history)
   9. Genre / category pages (/genre/...)
-  16a (2026-11-24, developer's pick "A, full sky" of four mockups; built, not committed):
+  16a (2026-11-24, developer's pick "A, full sky" of four mockups; built):
   album (/album/), artist (/artist/<id>, not its sub-pages) and Liked Songs (/collection/tracks)
   get the playlist theme's sky, cleared washes, glass bars and pastel play button, but NO colour
   rail or genre mix (developer's decision: those stay PLAYLIST-ONLY) (`themedPageKind` in src/theme/playlistTheme.ts, tested). Artist pages:
@@ -958,14 +961,14 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   in the round Cover ring (colours shared via `src/ui/ringColours.ts`; @property is registered
   in the always-on CSS too). Spotify's #333 square + square shadow behind round card photos
   (`.main-cardImage-imageWrapper`) are cleared, the shadow moved onto the img.
-  16g PODCASTS (2026-11-25, developer's pick "A, full sky"; built, not committed): page kind
+  16g PODCASTS (2026-11-25, developer's pick "A, full sky"; built): page kind
   "podcast" = /show/<id> and /episode/<id>. Shared sky + cleared washes; the episode page's
   #121212 block = `[data-testid="episode"] div:has(> .playlist-playlist-actionBarBackground-background)`;
   Spotify's blue "not played" dot reads `--spice-notification` (set to lavender on the page);
   `[data-testid="trailer-component"]` = lavender glass. SEARCH RESULTS were checked 2026-11-25:
   already themed by 16c (podcast results tab included).
   Spicetify's own Marketplace page (/marketplace) is still plain #121212 (not Spotify's; ask).
-  16h DIALOGS (2026-11-25, developer's pick "A, Prism pop-up"; built, not committed): CSS in
+  16h DIALOGS (2026-11-25, developer's pick "A, Prism pop-up"; built): CSS in
   chromeTheme.ts. Two kinds: `.GenericModal__overlay [role=dialog] > *` (Edit details) and
   native `dialog[open]` (Keyboard shortcuts = the dialog itself, Credits = its only child
   `.main-trackCreditsModalV2-container`), backdrop = `dialog::backdrop`. Glass card + Text box +
@@ -1032,7 +1035,7 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   pick, possibly page by page; respect "UI elements" rules (new looks go in
   docs/ui-elements.md). Easiest first chunk: Liked Songs + album + artist (same layout as
   playlists).
-- NEW VERSION NOTICE (2026-11-26, mockup "A" of four, developer's pick; built, not committed):
+- NEW VERSION NOTICE (2026-11-26, mockup "A" of four, developer's pick; built):
   the start page shows "Prism X is out. You have Y." (the standard Notice, `src/ui/UpdateNotice.tsx`)
   when GitHub's latest RELEASE (api.github.com/repos/hellovvn/spicetify-prism/releases/latest,
   no sign-in; drafts/pre-releases ignored) is newer than package.json's "version". Checked at most
@@ -1044,11 +1047,11 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   Copy; macOS/Linux = only the link to the README's Install section. "Not now" lasts only until Spotify
   restarts (sessionStorage, developer's request), so the notice shows on every Spotify start until they update.
   TO RELEASE: bump package.json "version", then publish a GitHub release tagged vX.Y.Z.
-- GROW STEPS (2026-11-26, developer's flow; built, not committed): seed -> NEW FINDS step (`src/ui/NewFindsStep.tsx`,
+- GROW STEPS (2026-11-26, developer's flow; built): seed -> NEW FINDS step (`src/ui/NewFindsStep.tsx`,
   Off/5/10/20/Custom 1-50 ("max 50" shown) via the shared `NewCountChoice`, also on the preview; saved as prism:growNewCount, the preview starts from it) -> your playlists (SourcePicker with
   `onSkip`: "Skip" = new finds only, no scan; not offered when new finds are Off) -> scan -> preview
   (`fromPlaylists` false = new finds only: no Off chip, "New finds only" intro) -> create.
-- GROW FROM A PLAYLIST (2026-11-26, built, not committed; developer's picks): the seed can be a whole
+- GROW FROM A PLAYLIST (2026-11-26, built; developer's picks): the seed can be a whole
   PLAYLIST. Right-click a playlist > "Grow from this playlist", or Grow's start screen (GrowStart/SongPick):
   a third Option row "One of your playlists"; choosing it opens the playlist picker (search, checkbox rows,
   summary, like Remix's) under the rows, one tick at a time (developer's pick; SongPick's optional `playlists` prop).
@@ -1178,7 +1181,17 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   and the playlist page's stuck-header/photo check runs on scroll, resize, theme change and
   new headers only (`headerNeedsCheck`), not on every update. Idle Prism JS: ~3 ms per 10 s.
 
+## UI rules
+- Before any UI work, read `docs/design.md` and follow it.
+- Reuse existing shared modules and theme values (the `--prism-*` variables in
+  `src/ui/styles.ts`). Don't type in new colours or sizes.
+- If my request conflicts with `docs/design.md`, or needs something it doesn't
+  cover, ask me first, then update `docs/design.md`.
+- Replace old rules, never keep two that contradict each other. (Documented variants of an
+  element and the dated build plan log may stay.)
+
 ## UI elements (developer's rule, 2026-11-23)
+`docs/design.md` is the overview (look, colours, motion, themes, app structure); keep it up to date too.
 `docs/ui-elements.md` is the catalogue of every UI element: how to make it, how it looks, how it
 behaves. The goal is a consistent app. Rules:
 1. REUSE: whenever an element already exists (button, checkbox, chip, row, panel, input, menu,

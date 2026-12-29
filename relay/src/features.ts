@@ -13,6 +13,7 @@
 // (UTC) would otherwise show as "sharing" without being one of the day's users.
 // This file is shared: Prism imports the lists and checks from here too.
 
+import { senderId } from "./limits";
 import { countUser, usageDay, type UsageKV } from "./usage";
 
 /** Things a user DID (counted each time). */
@@ -126,7 +127,7 @@ const SEEN_TTL_SECONDS = 2 * 86400;
 /** Stores one report. KV is read-then-write, so totals are approximate under races. */
 export async function recordFeatures(kv: UsageKV, report: FeatureReport, ip: string, now: Date, pepper: string): Promise<void> {
   const day = usageDay(now);
-  const seenKey = `fseen:${day}:${await sha256Hex(`${pepper}|features|${day}|${ip}`)}`;
+  const seenKey = `fseen:${day}:${await sha256Hex(`${pepper}|features|${day}|${senderId(ip)}`)}`;
   if (await kv.get(seenKey)) return; // already counted today: a repeat adds nothing
   await kv.put(seenKey, "1", { expirationTtl: SEEN_TTL_SECONDS });
   await countUser(kv, ip, now, pepper); // no-op if their hello already counted them today

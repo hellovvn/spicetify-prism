@@ -170,9 +170,9 @@ export function CreatePlaylists(props: CreatePlaylistsProps) {
 
 const statusStyle: Record<CreateStatus, React.CSSProperties> = {
   waiting: {},
-  creating: { color: "#cdb8ff" },
+  creating: { color: "var(--prism-accent-soft)" },
   created: { color: "#9ff0c4" },
-  failed: { color: "#ffb3c7" },
+  failed: { color: "var(--prism-error)" },
 };
 
 const styles: Record<string, React.CSSProperties> = {

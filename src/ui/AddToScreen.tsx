@@ -175,7 +175,7 @@ const styles: Record<string, React.CSSProperties> = {
   keep: { flexShrink: 0, whiteSpace: "nowrap" },
   sub: { color: "var(--spice-subtext)", margin: 0 },
   hint: { margin: 0, color: "var(--spice-subtext)", fontSize: 12 },
-  error: { margin: 0, color: "#ffb3d1", fontSize: 12 },
+  error: { margin: 0, color: "var(--prism-error)", fontSize: 12 },
   list: { display: "flex", flexDirection: "column", padding: 8 },
   fitRow: { display: "flex", alignItems: "center", gap: 14, padding: "10px 12px" },
   rowText: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 },

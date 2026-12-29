@@ -226,7 +226,7 @@ const styles: Record<string, React.CSSProperties> = {
   sub: { color: "var(--spice-subtext)", margin: 0 },
   hint: { margin: 0, color: "var(--spice-subtext)", fontSize: 12 },
   input: { width: "100%", boxSizing: "border-box", fontSize: 13, padding: "7px 12px" },
-  error: { margin: 0, color: "#ffb3d1", fontSize: 12 },
+  error: { margin: 0, color: "var(--prism-error)", fontSize: 12 },
   buttons: { display: "flex", justifyContent: "flex-end", gap: 8 },
   // The picker list takes the room left on the screen and scrolls.
   list: { flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 },
