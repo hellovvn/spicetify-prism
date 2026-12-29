@@ -17,14 +17,15 @@ Last.fm's API went paid that day and Prism stopped using it. Old installs still 
 
 - `src/report.ts`: checks the report and builds the issue (pure, tested in
   `tests/relayReport.test.ts`). `@mentions` and `#123` issue references are defused so a
-  report never notifies anyone or links another issue.
+  report never notifies anyone or links another issue. Links, images and HTML show as plain text.
 - `src/githubAuth.ts`: the App's sign-in (JWT from the .pem key, then an installation token).
 - `src/usage.ts`: the anonymous daily user count (pure, tested in `tests/relayUsage.test.ts`).
 - `src/features.ts`: the anonymous daily feature counts (POST /features; tested in
   `tests/relayFeatures.test.ts`). Only names from its fixed lists are accepted; one JSON record
   per day (`features:<day>`), people sharing counted once each via a 2-day IP hash (`fseen:`).
   Switched-off users send nothing, so `npm run users` estimates them as users minus sharing.
-- `src/limits.ts`: who a sender is for rate limits (IPv4 address or IPv6 /64), the hash pepper.
+- `src/limits.ts`: who a sender is for rate limits and counts (IPv4 address or IPv6 /64), which
+  websites may send, the hash pepper.
 - `src/worker.ts`: the HTTP endpoint, rate limits, GitHub calls.
 
 Limits: 1 report per sender per minute (the `REPORT_BURST` Rate Limiting binding in
@@ -34,6 +35,9 @@ read-then-write, so parallel requests could slip past them; the binding counts a
 so it stops such bursts. Without the binding only the KV counters apply. If KV fails (e.g.
 its daily write quota ran out) /report answers 503 instead of posting unchecked.
 Senders' IPs are only kept as a hash salted with the pepper (below) and the hour, for one hour.
+`/report` and `/features` refuse requests from other websites (an `Origin` that isn't in
+`ALLOWED_ORIGINS`). The counting endpoints allow 10 calls per sender per minute (the
+`USAGE_BURST` binding); more aren't counted.
 Feature counts (/features): only a sender's first send of the day is added, so repeats can't
 inflate them.
 
@@ -80,10 +84,12 @@ Cloudflare (run in this `relay` folder):
 
 - **After pulling relay changes, redeploy** (`npx wrangler deploy`): e.g. the `REPORT_BURST`
   Rate Limiting binding (added 2026-12-03) only works once deployed. Its `namespace_id`
-  ("1001") just has to be unique among the account's rate limiters.
+  ("1001") just has to be unique among the account's rate limiters. Same for `USAGE_BURST`
+  ("1002", added 2026-12-29).
 
 - **Switch to a private repo:** install the App on that repo too (GitHub, Settings,
   Applications, prism-reports, Configure), change `GITHUB_REPO`, `npx wrangler deploy`.
+  Prism only opens links to this repo (`src/repoLink.ts`), so its "View on GitHub" button hides.
 - **Turn reports off:** `REPORTS_ENABLED = "off"`, deploy. Prism shows the relay's message.
 - **New key** (if the old one leaked): generate one on the App's page, repeat step 3,
   delete the old key on GitHub.

@@ -5,7 +5,7 @@
 
 | Setting | What it does |
 | --- | --- |
-| **Playlist theme** | No theme, or one of the [nine skies](themes.html). |
+| **Playlist theme** | No theme, or one of the [eleven skies](themes.html). |
 | **Prism look for lyrics** | On or off. Off brings back Spotify's own lyrics colours. |
 | **Prism stats in the side panel** | On or off. See [Stats beside your music](side-panel.html). |
 

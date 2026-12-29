@@ -56,10 +56,13 @@ const CSS = `
      re-defined as lavender inside the page. */
   --spice-button: #b794ff;
   --spice-button-active: #c6a8ff;
-
+}
+.prism-cosmos, #prism-panel-tabs, .prism-menu-list, [data-prism-tone-strip] {
   /* ----- The Prism look, in one place (UI standard, 2026-11-23) -----
-     Every control on the page takes its colours from these, so a future
-     theme (14a) only has to swap them. */
+     Every Prism control takes its colours from these. They're also set on the
+     Prism parts that sit OUTSIDE the page's .prism-cosmos box: the side
+     panel's tabs strip, the drop-down list (a portal in <body>) and the tone
+     strip on playlist pages. See docs/design.md. */
   --prism-accent: #b794ff;        /* main buttons, ticked boxes, chosen options */
   --prism-accent-hover: #c6a8ff;
   --prism-accent-soft: #cdb8ff;   /* rims, focus rings, quiet buttons */
@@ -87,11 +90,11 @@ const CSS = `
    called encore-bright-accent-set. Re-defining it here (only inside our
    page) turns them lavender with dark purple text. */
 .prism-cosmos .encore-bright-accent-set {
-  --background-base: #b794ff;
-  --background-highlight: #c6a8ff;
+  --background-base: var(--prism-accent);
+  --background-highlight: var(--prism-accent-hover);
   --background-press: #a47eff;
-  --text-base: #1b0b33;
-  --essential-bright-accent: #1b0b33;
+  --text-base: var(--prism-on-accent);
+  --essential-bright-accent: var(--prism-on-accent);
 }
 .prism-cosmos-bg { position: absolute; inset: 0; pointer-events: none; }
 .prism-blob {
@@ -168,10 +171,10 @@ const CSS = `
   72%           { opacity: 0.95; transform: scale(1) rotate(45deg); }
 }
 
-/* ----- Page header: glass panel with the diamond and the title ----- */
+/* ----- Page header: glass panel with the Prism star and the title ----- */
 .prism-header {
   padding: 14px 18px;
-  border-radius: 18px;
+  border-radius: 16px;
   /* "Glass": a faint see-through white, a blur of what's behind it
      (backdrop-filter), a thin light border and a bright top edge. */
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
@@ -240,9 +243,9 @@ const CSS = `
    the rim lavender. !important: Spotify's own button styles would win
    otherwise. Only inside .prism-cosmos, so Spotify's other pages are untouched. */
 .prism-cosmos [data-encore-id="buttonSecondary"] {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 10px rgba(10, 0, 30, 0.25) !important;
+  background: var(--prism-glass-control) !important;
+  border: 1px solid var(--prism-rim) !important;
+  box-shadow: var(--prism-shine), 0 2px 10px rgba(10, 0, 30, 0.25) !important;
   backdrop-filter: blur(10px);
   color: #ffffff !important;
   transition: background 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, transform 100ms ease-out;
@@ -285,7 +288,7 @@ const CSS = `
 .prism-cosmos [data-encore-id="buttonPrimary"]:active:not(:disabled) > span { transform: scale(0.97) !important; }
 .prism-cosmos [data-encore-id="buttonPrimary"]:disabled { opacity: 0.45; }
 
-/* QUIET button: lavender text only ("← Back" on the start tiles, "Show more"). */
+/* QUIET button: lavender text only ("Show duplicates", the tone strip's "Edit"). */
 .prism-quiet-button {
   align-self: flex-start;
   background: none;
@@ -322,18 +325,18 @@ const CSS = `
   background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   transition: transform 150ms ease;
 }
-.prism-toggle[aria-checked="true"] { background: #b794ff; border-color: #cdb8ff; }
+.prism-toggle[aria-checked="true"] { background: var(--prism-accent); border-color: var(--prism-accent-soft); }
 .prism-toggle[aria-checked="true"]::after { transform: translateX(14px); }
-.prism-toggle:hover { border-color: rgba(205, 184, 255, 0.75); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 12px rgba(205, 184, 255, 0.4); }
+.prism-toggle:hover { border-color: var(--prism-hover-rim); box-shadow: var(--prism-hover-glow); }
 .prism-toggle:active::after { width: 17px; }
 .prism-toggle[aria-checked="true"]:active::after { transform: translateX(11px); }
-.prism-toggle:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-toggle:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .prism-toggle, .prism-toggle::after { transition: none; } }
 
 /* ----- Checkbox: one glass box everywhere -----
    A real <input type="checkbox"> (so keyboard, labels and "indeterminate"
    keep working) with the browser's own look switched off (appearance: none).
-   Off = clear glass; on = lavender with a dark tick; some = a dash.
+   Off = clear glass; on = lavender with a white tick; some = a dash.
    .prism-checkbox.is-locked is a <span> version for the seed song (always in). */
 .prism-checkbox {
   appearance: none;
@@ -435,7 +438,7 @@ const CSS = `
 .prism-seg {
   display: inline-flex;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--prism-rim);
   background: rgba(255, 255, 255, 0.06);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
   overflow: hidden;
@@ -452,15 +455,15 @@ const CSS = `
 }
 .prism-seg button + button { border-left: 1px solid rgba(255, 255, 255, 0.15); }
 .prism-seg button:hover:not(.on) { background: rgba(255, 255, 255, 0.12); }
-.prism-seg button.on { background: #b794ff; color: #1b0b33; }
-.prism-seg button:focus-visible { outline: 2px solid #cdb8ff; outline-offset: -2px; }
+.prism-seg button.on { background: var(--prism-accent); color: var(--prism-on-accent); }
+.prism-seg button:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: -2px; }
 /* PILLS variant (2026-11-25, theme picker "D"): the same choice, but each
    option is its own glass pill and they wrap onto more lines (for long lists
    like the playlist themes). Chosen = the same lavender. */
 .prism-seg.is-pills { display: flex; flex-wrap: wrap; gap: 6px; border: none; background: none; box-shadow: none; overflow: visible; border-radius: 0; }
-.prism-seg.is-pills button { border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
-.prism-seg.is-pills button + button { border-left: 1px solid rgba(255, 255, 255, 0.28); }
-.prism-seg.is-pills button.on { border-color: #b794ff; background: #b794ff; color: #1b0b33; }
+.prism-seg.is-pills button { border-radius: 999px; border: 1px solid var(--prism-rim); background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.prism-seg.is-pills button + button { border-left: 1px solid var(--prism-rim); }
+.prism-seg.is-pills button.on { border-color: var(--prism-accent); background: var(--prism-accent); color: var(--prism-on-accent); }
 .prism-seg.is-pills button:hover:not(.on) { background: rgba(255, 255, 255, 0.12); }
 .prism-seg.is-pills button:focus-visible { outline-offset: 2px; }
 /* ----- Settings side rail (layout "B", 2026-11-26) -----
@@ -481,9 +484,9 @@ const CSS = `
 .prism-rail-nav button svg { flex: none; opacity: 0.85; }
 .prism-rail-nav button:hover:not(.on) { background: rgba(255, 255, 255, 0.08); border-color: var(--prism-hover-rim); }
 .prism-rail-nav button:active { transform: scale(0.97); }
-.prism-rail-nav button.on { background: rgba(183, 148, 255, 0.24); box-shadow: inset 3px 0 0 #b794ff; color: #ffffff; }
-.prism-rail-nav button.on svg { color: #cdb8ff; opacity: 1; }
-.prism-rail-nav button:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-rail-nav button.on { background: rgba(183, 148, 255, 0.24); box-shadow: inset 3px 0 0 var(--prism-accent); color: #ffffff; }
+.prism-rail-nav button.on svg { color: var(--prism-accent-soft); opacity: 1; }
+.prism-rail-nav button:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 .prism-settings-section { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; min-width: 0; animation: prism-fade 200ms ease-out; }
 .prism-settings-section .prism-heading { margin: 0; }
 @container (max-width: 540px) {
@@ -507,9 +510,9 @@ const CSS = `
 /* ----- Organize review (step 13c) -----
    Group cards lift a little on hover; the x button is glass. */
 .prism-group-card { transition: transform 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out; }
-/* Hover = the two doors' look: pink edge, a soft pink glow inside, a lift. */
+/* Hover = the standard lavender rim + glow, plus the cards' 2px lift. */
 .prism-group-card:hover { transform: translateY(-2px); border-color: var(--prism-hover-rim); box-shadow: var(--prism-hover-glow); }
-.prism-group-card:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-group-card:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 /* Remix "Not included" card: same glass card, but a dashed edge and less
    fill, so it reads as "not a playlist (yet)". */
 .prism-glass-panel.prism-left-card { border-style: dashed; border-color: rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.03); }
@@ -519,7 +522,7 @@ const CSS = `
 .prism-door { transition: transform 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out; }
 .prism-door:hover { transform: translateY(-2px); border-color: var(--prism-hover-rim); box-shadow: var(--prism-hover-glow); }
 .prism-door.on, .prism-door.on:hover { border-color: var(--prism-picked); box-shadow: var(--prism-picked-glow); }
-.prism-door:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-door:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .prism-door, .prism-door:hover { transition: none; transform: none; } }
 /* Option row (SongPick.tsx, mockup "A" 2026-11-26): pick ONE of a few rows
    that can hold their own content (a song, a text box). Glass row with a
@@ -552,7 +555,7 @@ const CSS = `
   transition: border-width 150ms ease-out, border-color 150ms ease-out;
 }
 .prism-option-dot:checked { border: 5px solid var(--prism-accent); background: #ffffff; box-shadow: 0 0 8px rgba(183, 148, 255, 0.6); }
-.prism-option-dot:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-option-dot:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .prism-option, .prism-option-dot { transition: none; } }
 /* Start page: the wide glass bar under the mode tiles (Merge playlists,
    mockup "B"). A clickable card: same glass as the tiles, standard hover + lift. */
@@ -567,7 +570,7 @@ const CSS = `
 }
 .prism-home-bar:hover { transform: translateY(-2px); border-color: var(--prism-hover-rim); box-shadow: var(--prism-hover-glow); }
 .prism-home-bar:active { transform: scale(0.97); }
-.prism-home-bar:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-home-bar:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 /* The bar's one line shows only on hover/focus (developer's wish, 2026-11-25):
    it fades in with a small slide, like the mode tiles' hover line. Its space
    stays reserved, so nothing moves. */
@@ -575,17 +578,17 @@ const CSS = `
 .prism-home-bar:hover .prism-home-bar-text, .prism-home-bar:focus-visible .prism-home-bar-text { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .prism-home-bar, .prism-home-bar:hover, .prism-home-bar:active, .prism-home-bar-text { transition: none; transform: none; } }
 /* "Start from scratch" builder (step 13c-2). The chosen group in the list
-   gets a lavender edge; genre/mood labels are buttons you turn on and off
+   gets the pink "picked" edge; genre/mood labels are buttons you turn on and off
    (on = the bright .shared look). Moods have a dashed edge. */
 .prism-builder-group { transition: border-color 150ms ease-out, background 150ms ease-out, box-shadow 150ms ease-out, transform 150ms ease-out; }
 .prism-builder-group:hover { transform: translateY(-2px); border-color: var(--prism-hover-rim); box-shadow: var(--prism-hover-glow); }
 .prism-builder-group.on, .prism-builder-group.on:hover { border-color: var(--prism-picked); box-shadow: var(--prism-picked-glow); }
-.prism-builder-group:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
-.prism-tag-pick { font-family: inherit; cursor: pointer; transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out; }
+.prism-builder-group:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
+.prism-tag-pick { font-family: inherit; cursor: pointer; transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out, transform 150ms ease-out; }
 .prism-tag.prism-tag-pick:hover { color: #ffffff; border-color: var(--prism-hover-rim); box-shadow: var(--prism-hover-glow); }
-.prism-tag-pick:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 1px; }
+.prism-tag-pick:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 1px; }
 /* 3 classes, so it beats .prism-tag.shared further down this file. */
-.prism-tag.prism-tag-pick.shared { background: rgba(205, 184, 255, 0.3); border-color: #cdb8ff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 10px rgba(205, 184, 255, 0.35); }
+.prism-tag.prism-tag-pick.shared { background: rgba(205, 184, 255, 0.3); border-color: var(--prism-accent-soft); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 10px rgba(205, 184, 255, 0.35); }
 .prism-tag.mood { border-style: dashed; }
 /* The seed screen's tag switches are the main thing there: a bigger pill.
    Off = faint with a dimmed dot. */
@@ -604,15 +607,15 @@ const CSS = `
   max-width: 260px; padding: 5px 12px;
   border-radius: 999px;
   font-size: 12px; font-weight: 600; color: #ffffff;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: var(--prism-glass-control);
+  border: 1px solid var(--prism-rim);
+  box-shadow: var(--prism-shine);
   cursor: pointer; white-space: nowrap;
-  transition: border-color 150ms ease-out, background 150ms ease-out, box-shadow 150ms ease-out;
+  transition: border-color 150ms ease-out, background 150ms ease-out, box-shadow 150ms ease-out, transform 150ms ease-out;
 }
 .prism-menu-button span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .prism-menu-button:hover, .prism-menu-button[aria-expanded="true"] { border-color: var(--prism-hover-rim); background: var(--prism-glass-control-hover); box-shadow: var(--prism-hover-glow); }
-.prism-menu-button:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-menu-button:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 .prism-menu-chevron { font-size: 10px; opacity: 0.8; }
 .prism-menu-list {
   max-height: 240px; overflow-y: auto;
@@ -694,7 +697,7 @@ const CSS = `
   outline: none;
 }
 .prism-glass-input:focus {
-  border-color: #cdb8ff;
+  border-color: var(--prism-accent-soft);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 3px rgba(205, 184, 255, 0.25);
 }
 /* Number boxes: no browser up/down spinner (grey, can't be themed; developer's
@@ -712,7 +715,7 @@ const CSS = `
    colour (--tag). Bars grow in from the left, one after another (--delay). */
 .prism-glass-panel {
   border-radius: 16px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+  background: var(--prism-glass-panel);
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
   backdrop-filter: blur(12px);
@@ -898,11 +901,11 @@ img.prism-scan-layer { display: block; }
   overflow: hidden;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+  background: var(--prism-glass-panel);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
   color: #ffffff;
   cursor: pointer;
-  transition: border-color 250ms, box-shadow 250ms;
+  transition: border-color 250ms, box-shadow 250ms, transform 150ms ease-out;
 }
 /* The hover background: a pastel rainbow, blurred into a soft glow, slowly
    turning. It is a ::before layer (a pretend extra element made by CSS) so
@@ -989,7 +992,6 @@ img.prism-scan-layer { display: block; }
 }
 .prism-mode-tile:hover .prism-mode-tip, .prism-mode-tile:focus-visible .prism-mode-tip { opacity: 1; transform: none; }
 
-/* The icons' little moving parts: paused until the tile is hovered. */
 /* The icons' little moving parts run only while the tile has the class
    "is-animating". ModeTile.tsx adds it on hover/focus and, when the pointer
    leaves, lets every animation finish its current loop before removing it,
@@ -1191,9 +1193,17 @@ ${RING_ANGLE_PROPERTY}
   box-shadow: var(--prism-hover-glow);
 }
 .prism-glass-button:active { transform: scale(0.97); }
-.prism-glass-button:focus-visible { outline: 2px solid #cdb8ff; outline-offset: 2px; }
+.prism-glass-button:focus-visible { outline: 2px solid var(--prism-accent-soft); outline-offset: 2px; }
 
-
+/* PRESS: every clickable tile, card, tag switch and drop-down button shrinks
+   3% while held, like the buttons do. After their :hover rules, so the press
+   wins over the cards' lift. */
+.prism-mode-tile:active,
+.prism-door:active,
+.prism-group-card:active,
+.prism-builder-group:active,
+.prism-tag-pick:active:not(:disabled),
+.prism-menu-button:active:not(:disabled) { transform: scale(0.97); }
 
 /* The page content sits above the background layer. */
 .prism-cosmos > .prism-page { position: relative; z-index: 1; }
@@ -1209,26 +1219,30 @@ ${RING_ANGLE_PROPERTY}
   .prism-bubble-body.is-popping { animation: none; opacity: 0; }
   .prism-drop-bit { display: none; }
   .prism-cosmos.is-wide-stats, .prism-ghost, [data-prism="panel-stats"], .prism-artwork, .prism-head-sparkle { animation: none; }
-  /* Start page tiles: swap faces without the turn, and keep the hover glow still. */
-  .prism-mode-icon { transition: none; }
+  /* Start page tiles: keep the hover glow and the icons still. */
+  .prism-mode-icon { transition: none; transform: none !important; }
   .prism-mode-tile::before, .prism-ic-anim, .prism-bar-ic { animation: none !important; }
   .prism-spinner { animation-duration: 2400ms; }
+  /* Cards and tiles: no lift and no press. */
+  .prism-builder-group { transition: none; }
+  .prism-builder-group:hover, .prism-mode-tile:active, .prism-door:active, .prism-group-card:active,
+  .prism-builder-group:active, .prism-tag-pick:active, .prism-menu-button:active { transform: none !important; }
 }
 
 /* ----- Grow preview: NEW FINDS (songs not from the user's playlists) -----
-   Developer's pick: mint glass row ("S2") + a "New find" pill + sparkles
-   twinkling round the score ring ("S1"). */
+   Developer's pick: mint glass row ("S2") + a "New find" pill with
+   the Prism star. */
 .prism-new-find {
-  background: linear-gradient(90deg, rgba(159, 225, 203, 0.16), rgba(159, 225, 203, 0.07)) !important;
-  border: 1px solid rgba(159, 225, 203, 0.5) !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--prism-new) 16%, transparent), color-mix(in srgb, var(--prism-new) 7%, transparent)) !important;
+  border: 1px solid color-mix(in srgb, var(--prism-new) 50%, transparent) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
   margin: 2px 0;
 }
-.prism-new-find:hover { border-color: rgba(159, 225, 203, 0.85) !important; }
+.prism-new-find:hover { border-color: color-mix(in srgb, var(--prism-new) 85%, transparent) !important; }
 .prism-new-pill {
   display: inline-flex; align-items: center; gap: 3px; vertical-align: 1px; margin-left: 6px;
   padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px;
-  color: #d7fff2; background: rgba(159, 225, 203, 0.2); border: 1px solid rgba(159, 225, 203, 0.75);
+  color: #d7fff2; background: color-mix(in srgb, var(--prism-new) 20%, transparent); border: 1px solid color-mix(in srgb, var(--prism-new) 75%, transparent);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 `;

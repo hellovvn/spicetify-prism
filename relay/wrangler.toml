@@ -27,6 +27,12 @@ name = "REPORT_BURST"
 namespace_id = "1001"
 simple = { limit = 1, period = 60 }
 
+# Burst guard for the usage counts (/hello, /lastfm-key, /features): 10 per sender per minute.
+[[ratelimits]]
+name = "USAGE_BURST"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
 # Secret (not in this file): GITHUB_PRIVATE_KEY, set with
 #   npx wrangler secret put GITHUB_PRIVATE_KEY < path\to\key.pem
 # Optional secrets: STATS_TOKEN (GET /usage) and USAGE_PEPPER (IP hashing; falls back to

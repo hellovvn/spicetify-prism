@@ -55,10 +55,10 @@ async function main() {
   sayHello(); // the anonymous daily user count, once per start (src/usage/hello.ts)
   removeOldLastfmKeys(); // Last.fm keys from before 2026-12-01 aren't used any more
   startUsageSharing(); // anonymous daily feature counts (Settings > Feedback switch, on by default)
-  injectHeaderIconStyles(); // hover spin + sparkle on the header diamond
+  injectHeaderIconStyles(); // hover glow + sparkles on the top-bar star
   startHeaderIconMotion(); // HTML sparkles + hover-only SMIL (speed)
   startLyricsTheme(); // twilight lyrics views + bars kept (Settings switch, on by default)
-  startLyricsSplit(); // lyrics side by side with the playing playlist (Full / Side by side switch)
+  startLyricsSplit(); // lyrics side by side with the open page (Full / Side by side switch)
   injectStyles(); // Prism's styles, also needed by the side-panel stats outside the page
   startPanelStats(); // Prism playlist stats in the right-hand panel (Settings switch, on by default)
   registerContextMenu();
@@ -82,7 +82,7 @@ function registerContextMenu() {
     "Grow a playlist with Prism", // the menu label
     (uris) => openPage({ go: "start", seed: uris[0] }), // open the page for this song
     isSingleTrack, // decides whether the item appears in this menu
-    "playlist" // icon, from Spicetify's built-in icon list
+    PRISM_MENU_ICON as Spicetify.Icon
   );
   item.register();
   // Grow from a whole playlist (2026-11-26): its songs are the seed.
@@ -121,17 +121,12 @@ function registerToneMenu() {
   new Spicetify.ContextMenu.Item("Prism tone", open, hasTone, PRISM_MENU_ICON as Spicetify.Icon).register();
 }
 
-// The faceted Prism diamond for the right-click menu (instead of a built-in
-// icon). Spicetify draws a full <svg> text as-is; menu icons are 16px and use
-// the menu's text colour (currentColor). Same shape as src/assets/prism.svg.
+// The Prism star for the right-click menu (instead of a built-in icon).
+// Spicetify draws a full <svg> text as-is; menu icons are 16px and use the
+// menu's text colour (currentColor). Same star as src/assets/prism.svg.
 const PRISM_MENU_ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">' +
-  '<path d="M12 2 11 10.6 4 12Z" fill="currentColor" fill-opacity=".42" stroke="none"/>' +
-  '<path d="M12 2 20 12 11 10.6Z" fill="currentColor" fill-opacity=".2" stroke="none"/>' +
-  '<path d="M4 12 11 10.6 12 22Z" fill="currentColor" fill-opacity=".1" stroke="none"/>' +
-  '<path d="M20 12 12 22 11 10.6Z" fill="currentColor" fill-opacity=".28" stroke="none"/>' +
-  '<path d="M12 2 20 12 12 22 4 12Z"/>' +
-  '<path d="M12 2 11 10.6 12 22M4 12 11 10.6 20 12" stroke-width="1" opacity=".75"/>' +
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">' +
+  '<path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z"/>' +
   "</svg>";
 
 // "shouldAdd" check for "Prism stats": exactly one playlist.

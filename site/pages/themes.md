@@ -1,7 +1,7 @@
-<!-- description: Prism's playlist themes: nine moving skies across Spotify, and a different one per playlist. -->
+<!-- description: Prism's playlist themes: eleven moving skies across Spotify, and a different one per playlist. -->
 # Playlist themes
 
-<p class="lead">Nine moving skies across Spotify, and a different one per playlist.</p>
+<p class="lead">Eleven moving skies across Spotify, and a different one per playlist.</p>
 
 <img class="clip" src="media/themes.webp" alt="A playlist page switching between Prism themes">
 
@@ -25,8 +25,8 @@ pastel snowflakes, near and far, slowly turning as they fall through an icy-blue
 
 ## Lyrics side by side
 
-Click Spotify's lyrics button and the lyrics open next to the playlist that's playing: the songs on
-the left, the lyrics on the right, so you can scroll the playlist while you sing along. Two small
+Click Spotify's lyrics button and the lyrics open next to the page you have open: open the playlist
+that's playing first to see its songs on the left and the lyrics on the right while you sing along. Two small
 round buttons at the top of the lyrics switch between **Full** and **Side by side**, and Prism
 remembers your choice. Drag the gap between the two halves to make the playlist wider or narrower
 (double-click it to go back); Prism remembers that too. With a theme on, one sky stretches behind both halves. In a narrow window

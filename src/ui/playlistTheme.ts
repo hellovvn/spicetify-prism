@@ -676,12 +676,15 @@ interface PlaylistData {
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
+// The HTML last drawn into each genre mix box.
+const mixDrawn = new WeakMap<Element, string>();
+
 function mixHtmlFor(songMains: (string | null)[], colours: Map<string, string>): string {
   const mix = genreMix(songMains);
   let bar = "";
   if (mix.scanned > 0) {
-    const segments = mix.rows.map((r) => `<span style="flex:${r.count};background:${colours.get(r.name)}" title="${escapeHtml(r.name)}"></span>`);
-    if (mix.otherCount > 0) segments.push(`<span style="flex:${mix.otherCount};background:rgba(205,184,255,.35)" title="other"></span>`);
+    const segments = mix.rows.map((r) => `<span style="flex:${r.count};background:${colours.get(r.name)}" data-tip="${escapeHtml(r.name)}"></span>`);
+    if (mix.otherCount > 0) segments.push(`<span style="flex:${mix.otherCount};background:rgba(205,184,255,.35)" data-tip="other"></span>`);
     bar = `<div class="prism-mix-bar">${segments.join("")}</div>`;
   }
   return bar + `<div>${escapeHtml(mixCaption(mix))}</div>`;
@@ -858,7 +861,14 @@ export function startPlaylistTheme(): void {
       mix.setAttribute(MIX_ATTR, "");
       meta.after(mix);
     }
-    if (mix && mix.innerHTML !== current.mixHtml) mix.innerHTML = current.mixHtml;
+    // Compared with what was last drawn, not with innerHTML: an open tooltip
+    // adds an attribute to its segment.
+    if (mix && mixDrawn.get(mix) !== current.mixHtml) {
+      mix.querySelectorAll("[data-tip]").forEach((part) => setPrismTip(part, null));
+      mix.innerHTML = current.mixHtml;
+      mixDrawn.set(mix, current.mixHtml);
+      mix.querySelectorAll("[data-tip]").forEach((part) => setPrismTip(part, part.getAttribute("data-tip")));
+    }
 
     // The rail: a part in every visible song row.
     const playing = Spicetify.Player?.data?.item?.uri;

@@ -73,7 +73,10 @@ function check(name, passed, detail = "") {
   results.push({ name, passed });
   console.log(`${passed ? "  PASS" : "  FAIL"}  ${name}${detail ? `  ->  ${detail}` : ""}`);
 }
+// A line starting with "SKIPPED" is counted: skipped checks are NOT passed.
+let skipped = 0;
 function info(text) {
+  if (text.startsWith("SKIPPED")) skipped++;
   console.log(`        ${text}`);
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -94,6 +97,33 @@ async function screenshot(name) {
   await mkdir(outputDir, { recursive: true });
   await writeFile(new URL(name, outputDir), Buffer.from(shot.result.data, "base64"));
   info(`screenshot: smoke-output/${name}`);
+}
+
+// ---------- MusicBrainz busy ----------
+// MusicBrainz often answers 503 "busy" for everybody. That's their server, not a
+// Prism bug, so checks that need a live genre lookup are then SKIPPED and the rest
+// still runs. ONLY for a busy answer (503/429): any other error still FAILS.
+const isBusyError = (error) => /genre lookup failed \((503|429)\)/.test(error.message);
+
+// Waits until the seed song's screen is ready. false = it isn't: either Prism
+// itself says MusicBrainz is busy (it retries for ~30 s first) -> SKIPPED, or -> FAIL.
+async function seedReady(whatNeedsIt) {
+  const state = (name) => `document.querySelector('[data-prism-state="${name}"]')`;
+  for (let waited = 0; waited < 60000; waited += 250) {
+    if (await cdp.evaluate(`!!${state("ready")}`)) return true;
+    const error = await cdp.evaluate(`${state("error")}?.textContent ?? ""`);
+    if (/MusicBrainz .*is busy right now/.test(error)) {
+      info(`SKIPPED ${whatNeedsIt}: MusicBrainz is busy`);
+      return false;
+    }
+    if (error) {
+      check(`seed song loads (${whatNeedsIt})`, false, error);
+      return false;
+    }
+    await sleep(250);
+  }
+  check(`seed song loads (${whatNeedsIt})`, false, "still loading after 60 s");
+  return false;
 }
 
 // ---------- the checks ----------
@@ -206,17 +236,16 @@ try {
   await typeLink("https://open.spotify.com/track/4PhsKqMdgMEUSstTDAmMpg?si=x");
   await sleep(150);
   await pressStart();
-  let started = false;
-  for (let i = 0; i < 40 && !started; i++) {
-    started = await cdp.evaluate(`!!document.querySelector('[data-prism-state="ready"]')`);
-    if (!started) await sleep(250);
+  if (await seedReady("pasting a song link + Cancel")) {
+    check("pasting a song link starts a Prism for it", await cdp.evaluate(`document.querySelector('[data-prism="seed-panel"]').textContent.includes("Often")`));
+    await mkdir(outputDir, { recursive: true });
+    await screenshot("page-seed.png");
+    await cdp.evaluate(`[...document.querySelectorAll('[data-prism="seed-panel"] button')].find((b) => b.textContent === "Cancel").click()`);
+    await sleep(300);
+    check("Cancel goes back to the start screen", await cdp.evaluate(`!!document.querySelector('[data-prism-state="home"]')`));
+  } else {
+    await cdp.evaluate("window.__prism.goHome()");
   }
-  check("pasting a song link starts a Prism for it", started && (await cdp.evaluate(`document.querySelector('[data-prism="seed-panel"]').textContent.includes("Often")`)));
-  await mkdir(outputDir, { recursive: true });
-  await screenshot("page-seed.png");
-  await cdp.evaluate(`[...document.querySelectorAll('[data-prism="seed-panel"] button')].find((b) => b.textContent === "Cancel").click()`);
-  await sleep(300);
-  check("Cancel goes back to the start screen", await cdp.evaluate(`!!document.querySelector('[data-prism-state="home"]')`));
 
   console.log("\n[2] Right-click menu: when should 'Grow a playlist with Prism' appear?");
   const menuCases = [
@@ -234,14 +263,23 @@ try {
 
   console.log("\n[3] Song lookup + live MusicBrainz genres + cleanup (fixture songs)");
   let withGenres = 0;
+  let genresBusy = false;
   for (const song of fixtures.songs) {
     const track = await cdp.evaluate(`window.__prism.getTrackInfo(${JSON.stringify(song.uri)})`);
     check(`Spotify lookup: ${song.title}`, track?.name === song.title, track?.name === song.title ? "" : `got "${track?.name}"`);
     if (!track) continue;
 
-    {
+    if (!genresBusy) {
       // The full chain, exactly as the extension runs it (MusicBrainz + ListenBrainz, ~1 request/s).
-      const result = await cdp.evaluate(`window.__prism.getSongTags(${JSON.stringify(track)})`);
+      let result;
+      try {
+        result = await cdp.evaluate(`window.__prism.getSongTags(${JSON.stringify(track)})`);
+      } catch (error) {
+        if (!isBusyError(error)) throw error;
+        genresBusy = true; // each busy lookup takes ~30 s of retries, so don't ask for the rest
+        info("SKIPPED live genres from this song on: MusicBrainz is busy");
+        continue;
+      }
       if (result.tags.length > 0) withGenres++;
       const tagText = result.tags
         .map((t) => `${t.name} ${t.weight.toFixed(2)}${t.source === "artist" ? "*" : ""}`)
@@ -254,7 +292,9 @@ try {
       // single songs are info only; at least one fixture song must get genres.
     }
   }
-  check("MusicBrainz genres found for at least one fixture song", withGenres > 0, `${withGenres} of ${fixtures.songs.length}`);
+  if (withGenres > 0 || !genresBusy) {
+    check("MusicBrainz genres found for at least one fixture song", withGenres > 0, `${withGenres} of ${fixtures.songs.length}`);
+  }
 
   console.log("\n[4] BPM/key from Spotify (fixture songs)");
   const audioFixtures = JSON.parse(await readFile(new URL("../tests/fixtures/audio-attributes.json", import.meta.url), "utf8"));
@@ -307,9 +347,8 @@ try {
   check("Prism page opens immediately with a loading spinner", loadingShown);
   const path = await cdp.evaluate("Spicetify.Platform.History.location.pathname");
   check("it's the Prism page (not a popup)", path === "/prism" && !(await cdp.evaluate(`!!document.querySelector(".GenericModal")`)), path);
-  const opened = await waitFor(READY);
-  check("seed panel finishes loading for Often", opened);
-  if (opened) {
+  if (await seedReady("seed panel (chips) checks")) {
+    check("seed panel finishes loading for Often", true);
     const before = await cdp.evaluate(chipStates);
     // The tag count comes from live MusicBrainz data, so it isn't fixed (11 on 2026-12-01).
     const chipCount = before.length;
@@ -345,9 +384,8 @@ try {
   // A song with no song-level tags: artist row + "broader matches" warning, still allowed.
   await sleep(500);
   await cdp.evaluate(`window.__prism.startPrism("spotify:track:19Lnk1Q2FJcB3Hia0wfgye")`); // RESCUER
-  const rescuerReady = await waitFor(READY);
-  check("RESCUER: shows the 'From the artist' chip row", rescuerReady && (await cdp.evaluate(`${PANEL}.textContent.includes("From the artist")`)));
-  if (rescuerReady) {
+  if (await seedReady("RESCUER checks")) {
+    check("RESCUER: shows the 'From the artist' chip row", await cdp.evaluate(`${PANEL}.textContent.includes("From the artist")`));
     check("RESCUER: artist-only warning shown", (await cdp.evaluate(statusKind)) === "artist-only", await cdp.evaluate(statusKind));
     check("RESCUER: Next still enabled (warning, not a block)", !(await cdp.evaluate(`${NEXT}.disabled`)));
     await screenshot("seed-panel-artist-only.png");
@@ -364,7 +402,7 @@ try {
   const tickedNames = `${rows}.filter((r) => r.querySelector("input").checked).map((r) => r.querySelector("span span").textContent)`;
 
   await cdp.evaluate(`window.__prism.startPrism("spotify:track:4PhsKqMdgMEUSstTDAmMpg")`); // Often
-  if (await waitFor(READY)) {
+  if (await seedReady("source picker checks")) {
     await cdp.evaluate(`${PANEL}.querySelector('[role="checkbox"]').click()`); // switch "sexy" off
     await sleep(200);
     await cdp.evaluate(`${NEXT}.click()`);
@@ -475,7 +513,7 @@ try {
   const tick = (name) => `${rows}.find((r) => r.querySelector("span span").textContent === ${JSON.stringify(name)}).click()`;
 
   await cdp.evaluate(`window.__prism.startPrism("spotify:track:4PhsKqMdgMEUSstTDAmMpg")`); // Often
-  if (await waitFor(READY)) {
+  if (await seedReady("Grow scan checks")) {
     await cdp.evaluate(clickButton("Next"));
     await waitFor(`!!document.querySelector('[data-prism-state="new-finds"]')`); // New finds step (2026-11-26)
     await cdp.evaluate(`document.querySelector('[data-prism="step-new-next"]').click()`);
@@ -540,7 +578,7 @@ try {
   console.log("\n[8] Preview (screen 4): Often vs Liked Songs - nothing is created");
   const PREVIEW = `document.querySelector('[data-prism-state="preview"]')`;
   await cdp.evaluate(`window.__prism.startPrism("spotify:track:4PhsKqMdgMEUSstTDAmMpg")`); // Often
-  if (await waitFor(READY)) {
+  if (await seedReady("preview checks")) {
     await cdp.evaluate(clickButton("Next"));
     await waitFor(`!!document.querySelector('[data-prism-state="new-finds"]')`); // New finds step (2026-11-26)
     await cdp.evaluate(`document.querySelector('[data-prism="step-new-next"]').click()`);
@@ -1086,5 +1124,5 @@ try {
 }
 
 const failed = results.filter((r) => !r.passed).length;
-console.log(`\n${results.length - failed} passed, ${failed} failed\n`);
+console.log(`\n${results.length - failed} passed, ${failed} failed${skipped ? `, ${skipped} SKIPPED (not checked, see above)` : ""}\n`);
 process.exit(failed ? 1 : 0);

@@ -34,6 +34,17 @@ export function hashPepper(env: { USAGE_PEPPER?: string; STATS_TOKEN?: string })
   return (env.USAGE_PEPPER ?? "").trim() || (env.STATS_TOKEN ?? "").trim();
 }
 
+/**
+ * May a request with this Origin header send something? Browsers always add Origin to a
+ * POST, and CORS alone only hides the ANSWER from other websites: a text/plain POST from
+ * any page would still be handled. No Origin = not a browser page (curl, tests): allowed,
+ * because such a caller could make up any Origin anyway.
+ */
+export function isAllowedSender(origin: string | null, allowedOrigins: string): boolean {
+  if (origin === null) return true;
+  return allowedOrigins.split(",").some((s) => s.trim() === origin);
+}
+
 /** True when the Content-Length header already says the body is bigger than `max`. */
 export function declaredTooLong(contentLength: string | null, max: number): boolean {
   if (!contentLength) return false;

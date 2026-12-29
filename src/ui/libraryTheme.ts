@@ -124,7 +124,10 @@ const BASE_CSS = `
   100% { opacity: 0; transform: scaleY(0.9); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .${SKY_CLASS} > * { animation: none !important; }
+  .${SKY_CLASS} * { animation: none !important; }
+  /* The flakes start above the row (inline top): stand them still inside it. */
+  .${SKY_CLASS} > .prism-lib-flakefall { top: calc(50% - 14px) !important; }
+  .${SKY_CLASS} > .prism-lib-flakefall:nth-child(2n) { margin-top: 10px; }
   .Root__nav-bar[${THEME_ATTR}] [role="row"]:hover [data-encore-id="listRow"] { transform: none; }
   .${SKY_CLASS} > .prism-lib-star { opacity: 0.8; }
 }
