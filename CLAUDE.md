@@ -865,8 +865,10 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   the Worker secret GITHUB_PRIVATE_KEY: never in Prism, never committed (*.pem is gitignored).
   No replies to users (no contact field). Relay: 1/sender/minute (Rate Limiting binding REPORT_BURST, atomic;
   sender = IPv4 or IPv6 /64), 3/sender/hour, 50/day (KV, approximate; KV failure = 503, fail closed),
-  @mentions (also &#64; / fullwidth) and #123 issue refs defused,
-  pure parts tested (tests/relayReport.test.ts).
+  @mentions (also &#64; / fullwidth) and #123 issue refs defused, links/images/HTML shown as plain text,
+  /report and /features refuse other websites (Origin not in ALLOWED_ORIGINS), usage counts: one per IPv4 or
+  IPv6 /64 a day and max 10 calls/sender/minute (USAGE_BURST) (2026-12-29; live only once the relay is redeployed),
+  pure parts tested (tests/relayReport.test.ts), request handling in tests/relayWorker.test.ts.
   FORM (mockup "B", developer's pick 2026-11-25): Settings > "Help make Prism better" > "Report a
   bug" / "Suggest an idea" opens `src/ui/ReportScreen.tsx` INSIDE the Settings layer
   (SettingsState.report), so the screen underneath is kept. Pure parts `src/report/report.ts`
@@ -1178,6 +1180,15 @@ Done: 1 research, 2 scaffold + right-click item, 3 Last.fm key + tags, 4 tag cle
   Timers: the side panel only redraws when its content changed (`draw` key in panelHost.tsx),
   and the playlist page's stuck-header/photo check runs on scroll, resize, theme change and
   new headers only (`headerNeedsCheck`), not on every update. Idle Prism JS: ~3 ms per 10 s.
+
+## UI rules
+- Before any UI work, read `docs/design.md` and follow it.
+- Reuse existing shared modules and theme values (the `--prism-*` variables in
+  `src/ui/styles.ts`). Don't type in new colours or sizes.
+- If my request conflicts with `docs/design.md`, or needs something it doesn't
+  cover, ask me first, then update `docs/design.md`.
+- Replace old rules, never keep two that contradict each other. (Documented variants of an
+  element and the dated build plan log may stay.)
 
 ## UI elements (developer's rule, 2026-11-23)
 `docs/design.md` is the overview (look, colours, motion, themes, app structure); keep it up to date too.

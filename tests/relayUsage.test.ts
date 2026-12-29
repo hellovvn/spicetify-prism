@@ -31,6 +31,14 @@ describe("relay usage count", () => {
     expect(data.get("users:2026-11-27")).toBe("1");
   });
 
+  it("counts a whole IPv6 /64 network as one caller", async () => {
+    const { kv, data } = fakeKV();
+    expect(await countUser(kv, "2001:db8:1:2::1", day1, "pepper")).toBe(true);
+    expect(await countUser(kv, "2001:db8:1:2::2", day1, "pepper")).toBe(false);
+    expect(await countUser(kv, "2001:db8:1:3::1", day1, "pepper")).toBe(true);
+    expect(data.get("users:2026-11-26")).toBe("2");
+  });
+
   it("never stores the IP, and the hashes expire after 2 days", async () => {
     const { kv, data, ttls } = fakeKV();
     await countUser(kv, "203.0.113.7", day1, "pepper");

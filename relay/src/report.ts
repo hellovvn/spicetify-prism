@@ -7,6 +7,8 @@
 //   (also after "&#64;", "&commat;", "&#x40;" and the fullwidth "＠", which can show as "@").
 // - "#123" / "owner/repo#123" / "GH-123" would link (and cross-reference) an issue, so a
 //   zero-width space is put after the "#" / "GH-" too.
+// - Links, images and HTML are shown as plain text (noLinks), so a report can't hide where
+//   a link goes, load a picture from elsewhere, or cross-reference an issue by its address.
 // - Auto-attached details go in a code block, so they can't add links or formatting.
 
 export type ReportKind = "bug" | "idea";
@@ -104,7 +106,7 @@ export function buildIssue(report: ReportInput): IssueDraft {
 
   const parts: string[] = [];
   for (const f of report.fields) {
-    parts.push(`### ${defuse(f.label)}\n\n${defuse(f.text)}`);
+    parts.push(`### ${defuse(f.label)}\n\n${closeCodeBlock(defuse(f.text))}`);
   }
 
   const details = report.details ? Object.entries(report.details) : [];
@@ -138,9 +140,37 @@ export function noIssueRefs(text: string): string {
   return text.replace(/#(?=\d)/g, `#${ZWSP}`).replace(/\b(GH-)(?=\d)/gi, `$1${ZWSP}`);
 }
 
+/** Markdown links and images, HTML tags and bare addresses -> plain text, with a zero-width
+ * space where GitHub would start one. (Not a backslash: "\\[" in the text would undo it, and
+ * it would show up inside code.) */
+export function noLinks(text: string): string {
+  return text
+    .replace(/\](?=[(\[:])/g, `]${ZWSP}`) // [text](url), [text][ref], [ref]: url
+    .replace(/<(?=[A-Za-z/!?])/g, `<${ZWSP}`) // <a>, <img>, <!-- -->, <https://...>
+    .replace(/:(?=\/\/)/g, `:${ZWSP}`) // https://...
+    .replace(/(www)(?=\.)/gi, `$1${ZWSP}`); // www.example.com, also right after a "_"
+}
+
 /** Everything a report's text goes through before it is posted. */
 export function defuse(text: string): string {
-  return noIssueRefs(noMentions(text));
+  return noLinks(noIssueRefs(noMentions(text)));
+}
+
+/** Closes a code block (``` or ~~~) the text leaves open; otherwise it would swallow
+ * everything after this answer, such as the details. */
+export function closeCodeBlock(text: string): string {
+  let open: string | null = null; // the fence that started the block we're in
+  for (const line of text.split("\n")) {
+    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!match) continue;
+    const [, fence, rest] = match;
+    if (open === null) {
+      if (fence[0] === "~" || !rest.includes("`")) open = fence;
+    } else if (fence[0] === open[0] && fence.length >= open.length && !rest.trim()) {
+      open = null;
+    }
+  }
+  return open === null ? text : `${text}\n${open}`;
 }
 
 /** For text inside the details code block: one line, no backticks (can't close the block). */

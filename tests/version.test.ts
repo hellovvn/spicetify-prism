@@ -35,6 +35,7 @@ describe("readRelease", () => {
     expect(readRelease({ ...good, prerelease: true })).toBeNull();
     expect(readRelease({ ...good, draft: true })).toBeNull();
     expect(readRelease({ ...good, html_url: "https://evil.example/x" })).toBeNull();
+    expect(readRelease({ ...good, html_url: "https://github.com/someone/else" })).toBeNull();
     expect(readRelease(null)).toBeNull();
     expect(readRelease({ message: "Not Found" })).toBeNull();
   });
@@ -45,6 +46,12 @@ describe("saved check", () => {
     expect(parseSavedCheck('{"checkedAt":5,"latest":null}')).toEqual({ checkedAt: 5, latest: null });
     expect(parseSavedCheck("{oops")).toBeNull();
     expect(parseSavedCheck(null)).toBeNull();
+  });
+  it("keeps a release only when its link is Prism's own", () => {
+    const saved = (url: string) => parseSavedCheck(JSON.stringify({ checkedAt: 5, latest: { version: "0.2.0", url } }));
+    const own = "https://github.com/hellovvn/spicetify-prism/releases/tag/v0.2.0";
+    expect(saved(own)?.latest).toEqual({ version: "0.2.0", url: own });
+    expect(saved("https://evil.example/x")).toEqual({ checkedAt: 5, latest: null });
   });
   it("asks again after a day", () => {
     expect(needsCheck(null, 0)).toBe(true);

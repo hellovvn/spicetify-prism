@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateKeyPairSync, createVerify } from "node:crypto";
-import { buildIssue, noIssueRefs, noMentions, parseReport, LIMITS } from "../relay/src/report";
+import { buildIssue, closeCodeBlock, noIssueRefs, noLinks, noMentions, parseReport, LIMITS } from "../relay/src/report";
 import { declaredTooLong, hashPepper, senderId } from "../relay/src/limits";
 import { importPrivateKey, makeAppJwt } from "../relay/src/githubAuth";
 
@@ -113,6 +113,54 @@ describe("noIssueRefs", () => {
     expect(issue.title).not.toMatch(/#\d/);
     expect(issue.body).not.toMatch(/#\d/);
     expect(issue.body).not.toMatch(/&#64;[a-z]/);
+  });
+});
+
+describe("noLinks", () => {
+  const Z = "\u200B";
+  it("shows links, images and HTML as plain text", () => {
+    expect(noLinks("![a](https://x.io/p.png)")).toBe(`![a]${Z}(https:${Z}//x.io/p.png)`);
+    expect(noLinks("[a][b]")).toBe(`[a]${Z}[b]`);
+    expect(noLinks("[b]: //x.io")).toBe(`[b]${Z}: //x.io`);
+    expect(noLinks('<img src="p">')).toBe(`<${Z}img src="p">`);
+    expect(noLinks("</details>")).toBe(`<${Z}/details>`);
+    expect(noLinks("see WWW.x.io")).toBe(`see WWW${Z}.x.io`);
+    expect(noLinks("_www.x.io_")).toBe(`_www${Z}.x.io_`);
+  });
+
+  it("can't be undone with a backslash", () => {
+    expect(noLinks("\\[a](b)")).toBe(`\\[a]${Z}(b)`);
+  });
+
+  it("leaves ordinary text alone", () => {
+    const text = "I <3 it, 5 < 6 [sometimes] at 10:30 (really)";
+    expect(noLinks(text)).toBe(text);
+  });
+
+  it("is applied to the answers", () => {
+    const r = parseReport({ ...good, fields: [{ label: "What happened?", text: "[x](https://github.com/a/b/issues/5)" }] });
+    if (!r.ok) throw new Error(r.error);
+    expect(buildIssue(r.report).body).not.toMatch(/\]\(|https:\/\//);
+  });
+});
+
+describe("closeCodeBlock", () => {
+  it("closes a block the text leaves open, with the same fence", () => {
+    expect(closeCodeBlock("log:\n```\nline")).toBe("log:\n```\nline\n```");
+    expect(closeCodeBlock("~~~~js\nline\n~~~")).toBe("~~~~js\nline\n~~~\n~~~~");
+    expect(closeCodeBlock("```\n```js")).toBe("```\n```js\n```"); // "```js" can't close a block
+  });
+
+  it("leaves closed blocks and ordinary text alone", () => {
+    for (const text of ["plain", "```\na\n```", "```\na\n````", "```one line```", "a `code` word"]) {
+      expect(closeCodeBlock(text)).toBe(text);
+    }
+  });
+
+  it("keeps the details readable after an unclosed answer", () => {
+    const r = parseReport({ ...good, fields: [{ label: "What happened?", text: "```\nerror" }] });
+    if (!r.ok) throw new Error(r.error);
+    expect(buildIssue(r.report).body).toContain("```\nerror\n```\n\n<details>");
   });
 });
 

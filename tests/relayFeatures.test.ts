@@ -76,6 +76,15 @@ describe("relay feature counts", () => {
     expect(today).toMatchObject({ day: "2026-11-27", sharing: 2, counts: { merge: 2 } });
   });
 
+  it("counts a whole IPv6 /64 network as one sender", async () => {
+    const { kv } = fakeKV();
+    const report = { counts: { grow: 1 }, settings: [], theme: "none", version: "0.4.1" };
+    await recordFeatures(kv, report, "2001:db8:1:2::1", day1, "pepper");
+    await recordFeatures(kv, report, "2001:db8:1:2::2", day1, "pepper");
+    const [today] = await readFeatures(kv, day1, 1);
+    expect(today).toMatchObject({ sharing: 1, counts: { grow: 1 } });
+  });
+
   it("counts a sender as one of the day's users, without counting anyone twice", async () => {
     const { kv } = fakeKV();
     const report = { counts: {}, settings: [], theme: "none", version: "0.3.0" };

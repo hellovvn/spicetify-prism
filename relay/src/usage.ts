@@ -7,6 +7,8 @@
 // KV is eventually consistent and the counter is read-then-write, so counts are approximate
 // (two first calls at the same moment can count as one).
 
+import { senderId } from "./limits";
+
 export interface UsageKV {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
@@ -24,10 +26,10 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Counts this caller once per UTC day. Returns true when it was a new caller today. */
+/** Counts this caller (IPv4 address or IPv6 /64, see limits.ts) once per UTC day. Returns true when it was a new caller today. */
 export async function countUser(kv: UsageKV, ip: string, now: Date, pepper: string): Promise<boolean> {
   const day = usageDay(now);
-  const seenKey = `seen:${day}:${await sha256Hex(`${pepper}|${day}|${ip}`)}`;
+  const seenKey = `seen:${day}:${await sha256Hex(`${pepper}|${day}|${senderId(ip)}`)}`;
   if (await kv.get(seenKey)) return false;
   await kv.put(seenKey, "1", { expirationTtl: SEEN_TTL_SECONDS });
   const countKey = `users:${day}`;
